@@ -25,25 +25,10 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
+  let authMode = 'login'; // 'login' | 'signup'
+
   async function boot() {
     registerPWA();
-    const status = await window.PaperAPI.init();
-    updateSyncStatusUI(status);
-
-    let stored = await window.PaperAPI.getAllJournals();
-    if (!stored.length) {
-      await seedDemoData();
-      stored = await window.PaperAPI.getAllJournals();
-    }
-
-    journals = stored;
-    for (const j of journals) {
-      const ps = await window.PaperAPI.getPages(j.id);
-      pagesCache.set(j.id, ps);
-      j.pageCount = ps.length;
-    }
-    applySort();
-
     bookView = new window.Paper3D.Engine($('stage3d'), {
       onStateChange: syncChrome,
       onRequestOpenJournal: (idx) => openJournalByIndex(idx),
@@ -57,21 +42,135 @@
       onSave: handleEditorSave
     });
 
-    await bookView.setJournals(journals, journals[0]?.id);
     wireUI();
+    wireAuthUI();
+
+    const status = await window.PaperAPI.init();
+    updateSyncStatusUI(status);
+
+    if (window.PaperAPI.requiresAuth()) {
+      showAuthGate('login');
+      return;
+    }
+
+    await loadUserWorkspace();
+  }
+
+  async function loadUserWorkspace() {
+    $('authOverlay').hidden = true;
+    let stored = await window.PaperAPI.getAllJournals();
+    if (!stored.length) {
+      await seedDemoData();
+      stored = await window.PaperAPI.getAllJournals();
+    }
+
+    journals = stored;
+    pagesCache.clear();
+    for (const j of journals) {
+      const ps = await window.PaperAPI.getPages(j.id);
+      pagesCache.set(j.id, ps);
+      j.pageCount = ps.length;
+    }
+    applySort();
+    await bookView.setJournals(journals, journals[0]?.id);
+  }
+
+  function showAuthGate(mode = 'login') {
+    authMode = mode;
+    const isSignup = mode === 'signup';
+    $('tabLogin').classList.toggle('active', !isSignup);
+    $('tabSignup').classList.toggle('active', isSignup);
+    $('authNameField').hidden = !isSignup;
+    $('authName').required = isSignup;
+    $('authPassword').autocomplete = isSignup ? 'new-password' : 'current-password';
+    $('authSubmit').textContent = isSignup ? 'Create Account' : 'Sign In';
+    $('authSubtitle').textContent = isSignup
+      ? 'Create your private Mocha journal space'
+      : 'Sign in to open and create your journals';
+    $('authError').hidden = true;
+    $('authOverlay').hidden = false;
+  }
+
+  function wireAuthUI() {
+    $('tabLogin').onclick = () => showAuthGate('login');
+    $('tabSignup').onclick = () => showAuthGate('signup');
+
+    $('authForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const errEl = $('authError');
+      errEl.hidden = true;
+      const btn = $('authSubmit');
+      btn.disabled = true;
+      btn.textContent = authMode === 'signup' ? 'Creating account…' : 'Signing in…';
+
+      try {
+        const email = $('authEmail').value.trim();
+        const password = $('authPassword').value;
+        if (authMode === 'signup') {
+          await window.PaperAPI.signup({ name: $('authName').value.trim(), email, password });
+        } else {
+          await window.PaperAPI.login({ email, password });
+        }
+        $('authForm').reset();
+        const user = window.PaperAPI.getUser();
+        updateSyncStatusUI({
+          cloud: window.PaperAPI.isCloudSynced(),
+          db: window.PaperAPI.isDbConfigured(),
+          storage: window.PaperAPI.hasR2Storage(),
+          user
+        });
+        await loadUserWorkspace();
+        toast(`Welcome, ${user.name}!`);
+      } catch (err) {
+        errEl.textContent = err.message || 'Authentication failed';
+        errEl.hidden = false;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = authMode === 'signup' ? 'Create Account' : 'Sign In';
+      }
+    };
+
+    $('menuSignOut').onclick = async () => {
+      $('menuModal').hidden = true;
+      if (bookView.mode === 'open') closeCurrentJournal();
+      await window.PaperAPI.logout();
+      journals = [];
+      pagesCache.clear();
+      await bookView.setJournals([]);
+      updateSyncStatusUI({
+        cloud: false,
+        db: window.PaperAPI.isDbConfigured(),
+        storage: window.PaperAPI.hasR2Storage(),
+        user: null
+      });
+      showAuthGate('login');
+      toast('Signed out');
+    };
   }
 
   function updateSyncStatusUI(status) {
     $('syncIcon').innerHTML = status.cloud ? ICON_CLOUD_OK : ICON_CLOUD_OFF;
+    const user = status.user || window.PaperAPI.getUser();
+    if (user) {
+      $('accountCard').hidden = false;
+      $('acctName').textContent = user.name;
+      $('acctEmail').textContent = user.email;
+    } else {
+      $('accountCard').hidden = true;
+    }
+
     if (status.cloud && status.storage) {
       $('syncStatusTitle').textContent = 'Cloud Sync Active';
-      $('syncStatusDesc').textContent = 'Connected to Neon Postgres + Cloudflare R2';
-    } else if (status.storage) {
-      $('syncStatusTitle').textContent = 'Cloudflare R2 Ready · Local DB';
-      $('syncStatusDesc').textContent = 'Add DATABASE_URL to enable Neon Postgres sync';
+      $('syncStatusDesc').textContent = 'Private account · Neon Postgres + Cloudflare R2';
+    } else if (status.cloud) {
+      $('syncStatusTitle').textContent = 'Account Synced · Local Media';
+      $('syncStatusDesc').textContent = 'Connected to Neon Postgres (add R2 keys for cloud media)';
+    } else if (status.db) {
+      $('syncStatusTitle').textContent = 'Sign In Required';
+      $('syncStatusDesc').textContent = 'Authenticate to sync with Neon + Cloudflare R2';
     } else {
       $('syncStatusTitle').textContent = 'Offline Local Mode';
-      $('syncStatusDesc').textContent = 'Deploy on Cloudflare Workers with Neon + R2 for cloud sync';
+      $('syncStatusDesc').textContent = 'Connect Neon + Cloudflare R2 for multi-user accounts';
     }
   }
 
@@ -438,7 +537,7 @@
 
     $('menuExportBackup').onclick = async () => {
       const json = await window.PaperAPI.exportBackup();
-      downloadBlob(new Blob([json], { type: 'application/json' }), `paper-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      downloadBlob(new Blob([json], { type: 'application/json' }), `mocha-backup-${new Date().toISOString().slice(0, 10)}.json`);
       toast('Backup exported');
     };
     $('menuImportFile').onchange = async (e) => {
@@ -517,7 +616,7 @@
     a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
-  function slug(s) { return (s || 'paper').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'paper'; }
+  function slug(s) { return (s || 'mocha').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mocha'; }
   function esc(s = '') { return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
   window.addEventListener('DOMContentLoaded', boot);

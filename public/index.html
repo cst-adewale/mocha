@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#7E7C9E" id="metaTheme" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Paper" />
-  <title>Paper</title>
+  <meta name="apple-mobile-web-app-title" content="Mocha" />
+  <title>Mocha</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
   <link rel="apple-touch-icon" href="./assets/icon.svg" />
@@ -17,8 +17,8 @@
   <link rel="stylesheet" href="./css/app.css" />
 </head>
 <body>
-  <!-- Full-viewport GPU Canvas (Paper Moleskine Carousel + Smooth Hinged Open Book & Curved Page Flip) -->
-  <canvas id="stage3d" aria-label="Paper Journals"></canvas>
+  <!-- Full-viewport GPU Canvas (Mocha Moleskine Carousel + Hinged Open Book) -->
+  <canvas id="stage3d" aria-label="Mocha Journals"></canvas>
 
   <!-- Top Navigation Bar (Exact Paper by WeTransfer iOS/iPadOS Chrome) -->
   <header class="top-bar" id="topBar">
@@ -49,9 +49,9 @@
     </div>
   </header>
 
-  <!-- Centered Title & Page Counter (Exact Paper typography & placement) -->
+  <!-- Centered Title & Page Counter -->
   <div class="journal-header" id="journalHeader">
-    <h1 class="journal-title" id="headerTitle" title="Tap to edit journal">Paper Demo</h1>
+    <h1 class="journal-title" id="headerTitle" title="Tap to edit journal">Mocha</h1>
     <div class="journal-sub" id="headerSub">
       <span class="sync-ico" id="syncIcon" aria-hidden="true"></span>
       <span id="headerCount">4 Pages</span>
@@ -372,16 +372,23 @@
   <div class="modal-backdrop" id="menuModal" hidden>
     <div class="sheet-card">
       <div class="sheet-header">
-        <h2>Paper</h2>
+        <h2 style="display:flex;align-items:center;gap:8px"><img src="./assets/icon.svg" alt="" style="width:24px;height:24px;border-radius:6px"/> Mocha</h2>
         <button class="pop-close" data-close="menuModal">✕</button>
       </div>
       <div class="sheet-body menu-list">
+        <div class="account-card" id="accountCard" hidden>
+          <div class="acct-info">
+            <strong id="acctName"></strong>
+            <span id="acctEmail"></span>
+          </div>
+          <button class="sheet-btn ghost" id="menuSignOut" type="button">Sign out</button>
+        </div>
         <div class="sync-status-card" id="syncStatusCard">
           <strong id="syncStatusTitle">Checking cloud sync…</strong>
           <span id="syncStatusDesc">Neon Postgres + Cloudflare R2</span>
         </div>
         <button class="menu-row" id="menuInstall" hidden>
-          <div><strong>Install as App (PWA)</strong><span>Add Paper to your home screen for offline use</span></div>
+          <div><strong>Install Mocha App</strong><span>Add Mocha to your home screen for offline use</span></div>
           <span>↗</span>
         </button>
         <button class="menu-row" id="menuExportBackup">
@@ -389,7 +396,7 @@
           <span>↓</span>
         </button>
         <label class="menu-row">
-          <div><strong>Restore Backup (.json)</strong><span>Import a previously saved Paper backup</span></div>
+          <div><strong>Restore Backup (.json)</strong><span>Import a previously saved Mocha backup</span></div>
           <span>↑</span>
           <input type="file" id="menuImportFile" accept=".json,application/json" hidden />
         </label>
@@ -411,6 +418,35 @@
         <button class="sheet-btn ghost" data-close="textModal">Cancel</button>
         <button class="sheet-btn primary" id="textModalSave">Apply</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Auth Gate Overlay (Sign In / Create Account before creating when Cloud DB is active) -->
+  <div class="auth-overlay" id="authOverlay" hidden>
+    <div class="auth-card">
+      <img src="./assets/icon.svg" alt="Mocha" class="auth-logo" />
+      <h1 class="auth-title">Mocha</h1>
+      <p class="auth-sub" id="authSubtitle">Sign in to open and create your journals</p>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" id="tabLogin">Sign In</button>
+        <button type="button" class="auth-tab" id="tabSignup">Create Account</button>
+      </div>
+      <form id="authForm" class="auth-form">
+        <label class="field" id="authNameField" hidden>
+          <span>Name</span>
+          <input type="text" id="authName" maxlength="60" placeholder="Your name" autocomplete="name" />
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input type="email" id="authEmail" required placeholder="you@example.com" autocomplete="email" />
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input type="password" id="authPassword" required minlength="6" placeholder="At least 6 characters" autocomplete="current-password" />
+        </label>
+        <div class="auth-error" id="authError" hidden></div>
+        <button type="submit" class="sheet-btn primary auth-submit" id="authSubmit">Sign In</button>
+      </form>
     </div>
   </div>
 

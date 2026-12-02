@@ -1,8 +1,25 @@
--- Neon Postgres Schema for Paper PWA
--- Run once in the Neon SQL Editor (or auto-created by the Worker on first request)
+-- Neon Postgres Schema for Mocha (Multi-User Partitioned Journals & Pages)
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
 
 CREATE TABLE IF NOT EXISTS journals (
   id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title TEXT NOT NULL DEFAULT 'Untitled',
   entry_date TEXT DEFAULT '',
   description TEXT DEFAULT '',
@@ -15,6 +32,8 @@ CREATE TABLE IF NOT EXISTS journals (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_journals_user_updated ON journals (user_id, updated_at DESC);
 
 CREATE TABLE IF NOT EXISTS pages (
   id TEXT PRIMARY KEY,

@@ -244,10 +244,12 @@ window.PaperTemplates = (() => {
 
   function createStarterData() {
     const now = Date.now();
+    const id = (p) => `${p}-${crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : Date.now().toString(36) + Math.random().toString(36).slice(2, 7)}`;
+    const jDemo = id('j'), jDaily = id('j'), j2026 = id('j'), jEmpty = id('j');
     const journals = [
       {
-        id: 'j-demo',
-        title: 'Paper Demo',
+        id: jDemo,
+        title: 'Mocha',
         date: '2026-12-01',
         desc: 'Visual spreads, collages, and quick sketches.',
         coverColor: '#64B278',
@@ -260,7 +262,7 @@ window.PaperTemplates = (() => {
         updatedAt: now - 100
       },
       {
-        id: 'j-daily',
+        id: jDaily,
         title: 'Daily',
         date: '2026-12-01',
         desc: 'Daily photo spreads, sunsets, and color notes.',
@@ -274,7 +276,7 @@ window.PaperTemplates = (() => {
         updatedAt: now - 200
       },
       {
-        id: 'j-2026',
+        id: j2026,
         title: '2026',
         date: '2026-12-02',
         desc: 'Monthly calendar scrapbook and travel snapshots.',
@@ -288,7 +290,7 @@ window.PaperTemplates = (() => {
         updatedAt: now - 300
       },
       {
-        id: 'j-empty',
+        id: jEmpty,
         title: 'Journal',
         date: '2026-12-02',
         desc: '',
@@ -305,7 +307,7 @@ window.PaperTemplates = (() => {
 
     const pages = [
       {
-        id: 'p-d1', journalId: 'j-demo', order: 0, template: 'cream',
+        id: id('p'), journalId: jDemo, order: 0, template: 'cream',
         items: [
           { id: 'i1', type: 'artcard', x: 560, y: 480, w: 220, h: 310, rot: 0, c1: '#7e9bb8', c2: '#d9c5b4', c3: '#52687e' },
           { id: 'i2', type: 'artcard', x: 775, y: 315, w: 225, h: 255, rot: 0, c1: '#5680b8', c2: '#e4c2a2', c3: '#364d6b' },
@@ -323,7 +325,7 @@ window.PaperTemplates = (() => {
         inkDataUrl: null
       },
       {
-        id: 'p-d2', journalId: 'j-demo', order: 1, template: 'calendar',
+        id: id('p'), journalId: jDemo, order: 1, template: 'calendar',
         meta: { monthNum: '08', monthLabel: 'AUGUST' },
         items: [
           { id: 'i21', type: 'artcard', x: 470, y: 390, w: 230, h: 210, rot: -6, frame: 'polaroid', caption: 'Coastline', c1: '#4c94c8', c2: '#f0c78e', c3: '#2a567a' },
@@ -333,16 +335,16 @@ window.PaperTemplates = (() => {
         inkDataUrl: null
       },
       {
-        id: 'p-d3', journalId: 'j-demo', order: 2, template: 'lined',
+        id: id('p'), journalId: jDemo, order: 2, template: 'lined',
         items: [
           { id: 'i31', type: 'text', x: 380, y: 240, w: 400, h: 80, rot: 0, text: 'WISH LIST', font: 'sans', fontSize: 52, color: '#2b2b32' },
-          { id: 'i32', type: 'text', x: 390, y: 450, w: 420, h: 200, rot: 0, text: '• Tap any spread to edit\n• Drop photos (auto WebP)\n• Sketch with Paper tools', font: 'hand', fontSize: 42, color: '#45423d' }
+          { id: 'i32', type: 'text', x: 390, y: 450, w: 420, h: 200, rot: 0, text: '• Tap any spread to edit\n• Drop photos (auto WebP)\n• Sketch with Mocha tools', font: 'hand', fontSize: 42, color: '#45423d' }
         ],
         inkDataUrl: null
       },
-      { id: 'p-d4', journalId: 'j-demo', order: 3, template: 'dots', items: [], inkDataUrl: null },
+      { id: id('p'), journalId: jDemo, order: 3, template: 'dots', items: [], inkDataUrl: null },
       {
-        id: 'p-dy1', journalId: 'j-daily', order: 0, template: 'cream',
+        id: id('p'), journalId: jDaily, order: 0, template: 'cream',
         items: [
           { id: 'dy1', type: 'artcard', x: 480, y: 520, w: 360, h: 460, rot: -2, frame: 'polaroid', caption: 'Sunday light', c1: '#7fa8c9', c2: '#f2d3b1', c3: '#4e5d73' },
           { id: 'dy2', type: 'artcard', x: 1040, y: 430, w: 340, h: 270, rot: 3, frame: 'polaroid', caption: 'Window seat', c1: '#9db4a4', c2: '#e8d7bd', c3: '#4f6257' },
@@ -350,16 +352,16 @@ window.PaperTemplates = (() => {
         ],
         inkDataUrl: null
       },
-      { id: 'p-dy2', journalId: 'j-daily', order: 1, template: 'white', items: [], inkDataUrl: null },
+      { id: id('p'), journalId: jDaily, order: 1, template: 'white', items: [], inkDataUrl: null },
       {
-        id: 'p-26a', journalId: 'j-2026', order: 0, template: 'calendar',
+        id: id('p'), journalId: j2026, order: 0, template: 'calendar',
         meta: { monthNum: '01', monthLabel: 'JANUARY' },
         items: [
           { id: 't1', type: 'artcard', x: 520, y: 480, w: 260, h: 230, rot: 4, frame: 'polaroid', caption: 'New year', c1: '#4d92c9', c2: '#efc488', c3: '#b86248' }
         ],
         inkDataUrl: null
       },
-      { id: 'p-26b', journalId: 'j-2026', order: 1, template: 'cream', items: [], inkDataUrl: null }
+      { id: id('p'), journalId: j2026, order: 1, template: 'cream', items: [], inkDataUrl: null }
     ];
 
     return { journals, pages };

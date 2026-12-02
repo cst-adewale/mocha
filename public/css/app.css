@@ -796,6 +796,69 @@ html, body {
 }
 .sync-status-card strong { display: block; font-size: 13.5px; color: var(--ink-ui); }
 .sync-status-card span { font-size: 12px; color: #5e657d; }
+.account-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 14px; border-radius: 14px; background: #eef1fa; border: 1px solid #dde2f2;
+}
+.account-card[hidden] { display: none; }
+.acct-info strong { display: block; font-size: 14px; color: var(--ink-ui); }
+.acct-info span { font-size: 12px; color: #5e657d; }
+
+/* ---------------- MOCHA AUTH GATE ---------------- */
+.auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: radial-gradient(circle at 50% 25%, #8c8ab0 0%, #66668d 60%, #444B6E 100%);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.auth-overlay[hidden] { display: none; }
+.auth-card {
+  width: min(390px, 100%);
+  background: rgba(255, 255, 255, 0.97);
+  color: var(--ink-ui);
+  border-radius: 26px;
+  padding: 28px 24px 24px;
+  box-shadow: 0 30px 80px rgba(14, 18, 42, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.auth-logo {
+  width: 64px; height: 64px; border-radius: 16px;
+  box-shadow: 0 8px 22px rgba(24, 28, 56, 0.25);
+  margin-bottom: 12px;
+}
+.auth-title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; }
+.auth-sub { margin: 6px 0 18px; font-size: 13px; color: #64697d; text-align: center; }
+.auth-tabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #eff1f7;
+  margin-bottom: 16px;
+}
+.auth-tab {
+  height: 34px; border: 0; border-radius: 999px; background: transparent;
+  color: #5b6074; font: 600 13px/1 var(--font-ui); cursor: pointer;
+  transition: background 0.16s, color 0.16s;
+}
+.auth-tab.active {
+  background: #fff; color: var(--ink-ui);
+  box-shadow: 0 2px 8px rgba(20, 24, 46, 0.1);
+}
+.auth-form { width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.auth-error {
+  padding: 9px 12px; border-radius: 10px;
+  background: #fdecec; color: #b82e2e; font-size: 12.5px; font-weight: 600;
+}
+.auth-error[hidden] { display: none; }
+.auth-submit { width: 100%; height: 42px; margin-top: 4px; font-size: 14px; }
 .menu-list { gap: 8px; }
 .menu-row {
   width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between;

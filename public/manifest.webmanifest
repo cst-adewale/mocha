@@ -1,6 +1,6 @@
 {
-  "name": "Paper",
-  "short_name": "Paper",
+  "name": "Mocha",
+  "short_name": "Mocha",
   "description": "Sketchbooks, digital scrapbooks, and visual journals.",
   "start_url": "./index.html",
   "display": "standalone",

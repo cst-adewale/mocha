@@ -1,6 +1,5 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "paper-pwa",
+  "name": "mocha",
   "main": "src/index.js",
   "compatibility_date": "2026-12-02",
   "compatibility_flags": ["nodejs_compat"],
@@ -26,7 +25,4 @@
       "head_sampling_rate": 0.1
     }
   }
-  // Secret required (never put credentials in this file):
-  //   Local dev: add DATABASE_URL="postgresql://..." to .dev.vars
-  //   Production: run `npx wrangler secret put DATABASE_URL`
 }

@@ -1,6 +1,5 @@
 /**
- * Node.js Web Service for Render (serves ./public PWA + Neon Postgres + Cloudflare R2 via S3 API)
- * Matches the exact same /api/* contract as the Cloudflare Worker in src/index.js.
+ * Node.js Web Service for Render (serves ./public PWA + Multi-User Neon Postgres + Partitioned Cloudflare R2)
  */
 import http from 'node:http';
 import fs from 'node:fs/promises';
@@ -9,6 +8,19 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { neon } from '@neondatabase/serverless';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import {
+  SESSION_COOKIE,
+  SESSION_TTL_SECONDS,
+  hashPassword,
+  verifyPassword,
+  generateSessionToken,
+  hashToken,
+  parseCookie,
+  makeSessionCookie,
+  clearSessionCookie,
+  normalizeEmail,
+  validateSignup
+} from './lib/auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -28,7 +40,6 @@ const MIME = {
   '.ico': 'image/x-icon'
 };
 
-// Cloudflare R2 S3-compatible client (active when R2_ACCOUNT_ID + keys are set on Render)
 const hasR2 = Boolean(
   process.env.R2_ACCOUNT_ID &&
   process.env.R2_ACCESS_KEY_ID &&
@@ -53,8 +64,27 @@ let schemaChecked = false;
 async function ensureSchema() {
   if (!sql || schemaChecked) return;
   await sql`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id)`;
+  await sql`
     CREATE TABLE IF NOT EXISTS journals (
       id TEXT PRIMARY KEY,
+      user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
       title TEXT NOT NULL DEFAULT 'Untitled',
       entry_date TEXT DEFAULT '',
       description TEXT DEFAULT '',
@@ -68,6 +98,9 @@ async function ensureSchema() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  // Safe migration if journals table existed before account partitioning
+  await sql`ALTER TABLE journals ADD COLUMN IF NOT EXISTS user_id TEXT REFERENCES users(id) ON DELETE CASCADE`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_journals_user_updated ON journals (user_id, updated_at DESC)`;
   await sql`
     CREATE TABLE IF NOT EXISTS pages (
       id TEXT PRIMARY KEY,
@@ -115,11 +148,16 @@ function mapPage(row) {
   };
 }
 
-function sendJson(res, data, status = 200) {
+function isHttpsReq(req) {
+  return req.headers['x-forwarded-proto'] === 'https' || Boolean(req.socket.encrypted);
+}
+
+function sendJson(res, data, status = 200, extraHeaders = {}) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store'
+    'cache-control': 'no-store',
+    ...extraHeaders
   });
   res.end(body);
 }
@@ -133,6 +171,30 @@ async function readBody(req, maxBytes = 15 * 1024 * 1024) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
+}
+
+async function getAuthUser(req) {
+  if (!sql) return null;
+  const token = parseCookie(req.headers.cookie, SESSION_COOKIE);
+  if (!token) return null;
+  await ensureSchema();
+  const th = await hashToken(token);
+  const rows = await sql`
+    SELECT u.id, u.name, u.email
+    FROM sessions s
+    JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = ${th} AND s.expires_at > NOW()
+    LIMIT 1
+  `;
+  return rows[0] || null;
+}
+
+async function createSessionForUser(userId) {
+  const token = generateSessionToken();
+  const th = await hashToken(token);
+  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
+  await sql`INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (${th}, ${userId}, ${expiresAt})`;
+  return token;
 }
 
 async function serveStatic(req, res, pathname) {
@@ -159,27 +221,99 @@ async function serveStatic(req, res, pathname) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const { pathname } = url;
+  const https = isHttpsReq(req);
 
   try {
     if (!pathname.startsWith('/api/')) {
       return await serveStatic(req, res, pathname);
     }
 
-    // Health check
     if (pathname === '/api/health' && req.method === 'GET') {
       return sendJson(res, { ok: true, host: 'render', cloud: hasDB && hasR2, db: hasDB, storage: hasR2 });
     }
 
-    // Stream media from Cloudflare R2
+    /* ---------------- AUTHENTICATION ROUTES ---------------- */
+    if (pathname === '/api/auth/me' && req.method === 'GET') {
+      const user = await getAuthUser(req);
+      return sendJson(res, { user, cloud: hasDB && hasR2, db: hasDB, storage: hasR2 });
+    }
+
+    if (pathname === '/api/auth/signup' && req.method === 'POST') {
+      if (!sql) return sendJson(res, { error: 'Database not configured' }, 503);
+      await ensureSchema();
+      const body = JSON.parse((await readBody(req)).toString('utf8'));
+      const validationErr = validateSignup(body);
+      if (validationErr) return sendJson(res, { error: validationErr }, 400);
+
+      const email = normalizeEmail(body.email);
+      const name = String(body.name).trim();
+      const existing = await sql`SELECT id FROM users WHERE email = ${email} LIMIT 1`;
+      if (existing.length) return sendJson(res, { error: 'An account with that email already exists.' }, 409);
+
+      const id = `u-${crypto.randomUUID()}`;
+      const passwordHash = await hashPassword(body.password);
+      await sql`INSERT INTO users (id, name, email, password_hash) VALUES (${id}, ${name}, ${email}, ${passwordHash})`;
+      const token = await createSessionForUser(id);
+
+      return sendJson(
+        res,
+        { user: { id, name, email } },
+        201,
+        { 'set-cookie': makeSessionCookie(token, https) }
+      );
+    }
+
+    if (pathname === '/api/auth/login' && req.method === 'POST') {
+      if (!sql) return sendJson(res, { error: 'Database not configured' }, 503);
+      await ensureSchema();
+      const body = JSON.parse((await readBody(req)).toString('utf8'));
+      const email = normalizeEmail(body.email);
+      const password = String(body.password || '');
+      const rows = await sql`SELECT id, name, email, password_hash FROM users WHERE email = ${email} LIMIT 1`;
+      const user = rows[0];
+      if (!user || !(await verifyPassword(password, user.password_hash))) {
+        return sendJson(res, { error: 'Invalid email or password.' }, 401);
+      }
+
+      const token = await createSessionForUser(user.id);
+      return sendJson(
+        res,
+        { user: { id: user.id, name: user.name, email: user.email } },
+        200,
+        { 'set-cookie': makeSessionCookie(token, https) }
+      );
+    }
+
+    if (pathname === '/api/auth/logout' && req.method === 'POST') {
+      if (sql) {
+        const token = parseCookie(req.headers.cookie, SESSION_COOKIE);
+        if (token) {
+          await ensureSchema();
+          const th = await hashToken(token);
+          await sql`DELETE FROM sessions WHERE token_hash = ${th}`;
+        }
+      }
+      return sendJson(res, { ok: true }, 200, { 'set-cookie': clearSessionCookie(https) });
+    }
+
+    /* ---------------- PROTECTED MEDIA ROUTES (PARTITIONED PER USER IN R2) ---------------- */
     if (pathname.startsWith('/api/media/') && req.method === 'GET') {
       if (!r2) return sendJson(res, { error: 'Cloudflare R2 not configured' }, 503);
       const key = decodeURIComponent(pathname.slice('/api/media/'.length));
       if (!key || key.includes('..')) return sendJson(res, { error: 'Invalid key' }, 400);
+
+      // Partition check: user-owned media keys under users/<userId>/... require authenticated owner
+      const ownerMatch = key.match(/^users\/([^/]+)\//);
+      if (ownerMatch && sql) {
+        const user = await getAuthUser(req);
+        if (!user || user.id !== ownerMatch[1]) return sendJson(res, { error: 'Unauthorized' }, 401);
+      }
+
       try {
         const obj = await r2.send(new GetObjectCommand({ Bucket: R2_BUCKET, Key: key }));
         res.writeHead(200, {
           'content-type': obj.ContentType || 'image/webp',
-          'cache-control': 'public, max-age=31536000, immutable'
+          'cache-control': 'private, max-age=31536000, immutable'
         });
         obj.Body.pipe(res);
       } catch {
@@ -189,9 +323,11 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // Upload lightweight WebP image to Cloudflare R2
     if (pathname === '/api/upload' && req.method === 'POST') {
       if (!r2) return sendJson(res, { error: 'Cloudflare R2 not configured' }, 503);
+      const user = await getAuthUser(req);
+      if (sql && !user) return sendJson(res, { error: 'Please sign in to upload photos.' }, 401);
+
       const contentType = req.headers['content-type'] || 'image/webp';
       const allowed = ['image/webp', 'image/png', 'image/jpeg'];
       if (!allowed.some((t) => contentType.startsWith(t))) {
@@ -199,7 +335,8 @@ const server = http.createServer(async (req, res) => {
       }
       const folder = (url.searchParams.get('folder') || 'photos').replace(/[^a-z0-9_-]/gi, '');
       const ext = contentType.includes('png') ? 'png' : contentType.includes('jpeg') ? 'jpg' : 'webp';
-      const key = `${folder}/${crypto.randomUUID()}.${ext}`;
+      const prefix = user ? `users/${user.id}/${folder}` : folder;
+      const key = `${prefix}/${crypto.randomUUID()}.${ext}`;
       const body = await readBody(req);
 
       await r2.send(new PutObjectCommand({
@@ -207,16 +344,16 @@ const server = http.createServer(async (req, res) => {
         Key: key,
         Body: body,
         ContentType: contentType,
-        CacheControl: 'public, max-age=31536000, immutable'
+        CacheControl: 'private, max-age=31536000, immutable'
       }));
 
-      const publicBase = process.env.R2_PUBLIC_URL ? process.env.R2_PUBLIC_URL.replace(/\/$/, '') : '';
-      const mediaUrl = publicBase ? `${publicBase}/${key}` : `/api/media/${key}`;
-      return sendJson(res, { key, url: mediaUrl }, 201);
+      return sendJson(res, { key, url: `/api/media/${key}` }, 201);
     }
 
-    // Database routes require Neon DATABASE_URL
+    /* ---------------- PROTECTED JOURNAL & PAGE ROUTES (STRICTLY USER-PARTITIONED) ---------------- */
     if (!sql) return sendJson(res, { error: 'Neon DATABASE_URL not configured' }, 503);
+    const user = await getAuthUser(req);
+    if (!user) return sendJson(res, { error: 'Authentication required.' }, 401);
     await ensureSchema();
 
     if (pathname === '/api/journals' && req.method === 'GET') {
@@ -224,6 +361,7 @@ const server = http.createServer(async (req, res) => {
         SELECT j.*, COUNT(p.id)::int AS page_count
         FROM journals j
         LEFT JOIN pages p ON p.journal_id = j.id
+        WHERE j.user_id = ${user.id}
         GROUP BY j.id
         ORDER BY j.updated_at DESC
       `;
@@ -233,10 +371,16 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/journals' && req.method === 'POST') {
       const b = JSON.parse((await readBody(req)).toString('utf8'));
       const id = b.id || `j-${crypto.randomUUID()}`;
+      // Verify ownership if updating an existing ID
+      const existing = await sql`SELECT user_id FROM journals WHERE id = ${id} LIMIT 1`;
+      if (existing.length && existing[0].user_id !== user.id) {
+        return sendJson(res, { error: 'Forbidden' }, 403);
+      }
+
       const [row] = await sql`
-        INSERT INTO journals (id, title, entry_date, description, cover_color, spine_color, cover_image_url, show_cover_title, bg_shelf, bg_open, updated_at)
+        INSERT INTO journals (id, user_id, title, entry_date, description, cover_color, spine_color, cover_image_url, show_cover_title, bg_shelf, bg_open, updated_at)
         VALUES (
-          ${id}, ${b.title || 'Untitled'}, ${b.date || ''}, ${b.desc || ''},
+          ${id}, ${user.id}, ${b.title || 'Untitled'}, ${b.date || ''}, ${b.desc || ''},
           ${b.coverColor || '#64B278'}, ${b.spineColor || '#48995F'}, ${b.coverImage || null},
           ${Boolean(b.showCoverTitle)}, ${b.bgShelf || '#7E7C9E'}, ${b.bgOpen || '#444B6E'}, NOW()
         )
@@ -253,13 +397,15 @@ const server = http.createServer(async (req, res) => {
     const jDel = pathname.match(/^\/api\/journals\/([^/]+)$/);
     if (jDel && req.method === 'DELETE') {
       const id = decodeURIComponent(jDel[1]);
-      await sql`DELETE FROM journals WHERE id = ${id}`;
+      await sql`DELETE FROM journals WHERE id = ${id} AND user_id = ${user.id}`;
       return sendJson(res, { deleted: id });
     }
 
     const jPages = pathname.match(/^\/api\/journals\/([^/]+)\/pages$/);
     if (jPages && req.method === 'GET') {
       const journalId = decodeURIComponent(jPages[1]);
+      const owned = await sql`SELECT id FROM journals WHERE id = ${journalId} AND user_id = ${user.id} LIMIT 1`;
+      if (!owned.length) return sendJson(res, { error: 'Not found' }, 404);
       const rows = await sql`
         SELECT * FROM pages WHERE journal_id = ${journalId} ORDER BY sort_order ASC, created_at ASC
       `;
@@ -268,6 +414,9 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/pages' && req.method === 'POST') {
       const p = JSON.parse((await readBody(req)).toString('utf8'));
+      const owned = await sql`SELECT id FROM journals WHERE id = ${p.journalId} AND user_id = ${user.id} LIMIT 1`;
+      if (!owned.length) return sendJson(res, { error: 'Forbidden' }, 403);
+
       const id = p.id || `p-${crypto.randomUUID()}`;
       const [row] = await sql`
         INSERT INTO pages (id, journal_id, sort_order, template, meta, items, ink_url, updated_at)
@@ -281,24 +430,31 @@ const server = http.createServer(async (req, res) => {
           items = EXCLUDED.items, ink_url = EXCLUDED.ink_url, updated_at = NOW()
         RETURNING *
       `;
-      await sql`UPDATE journals SET updated_at = NOW() WHERE id = ${p.journalId}`;
+      await sql`UPDATE journals SET updated_at = NOW() WHERE id = ${p.journalId} AND user_id = ${user.id}`;
       return sendJson(res, { page: mapPage(row) }, 201);
     }
 
     if (pathname === '/api/pages/reorder' && req.method === 'POST') {
       const { journalId, orderedIds } = JSON.parse((await readBody(req)).toString('utf8'));
       if (!journalId || !Array.isArray(orderedIds)) return sendJson(res, { error: 'Invalid payload' }, 400);
+      const owned = await sql`SELECT id FROM journals WHERE id = ${journalId} AND user_id = ${user.id} LIMIT 1`;
+      if (!owned.length) return sendJson(res, { error: 'Forbidden' }, 403);
+
       for (let i = 0; i < orderedIds.length; i++) {
         await sql`UPDATE pages SET sort_order = ${i}, updated_at = NOW() WHERE id = ${orderedIds[i]} AND journal_id = ${journalId}`;
       }
-      await sql`UPDATE journals SET updated_at = NOW() WHERE id = ${journalId}`;
+      await sql`UPDATE journals SET updated_at = NOW() WHERE id = ${journalId} AND user_id = ${user.id}`;
       return sendJson(res, { ok: true });
     }
 
     const pDel = pathname.match(/^\/api\/pages\/([^/]+)$/);
     if (pDel && req.method === 'DELETE') {
       const id = decodeURIComponent(pDel[1]);
-      await sql`DELETE FROM pages WHERE id = ${id}`;
+      await sql`
+        DELETE FROM pages p
+        USING journals j
+        WHERE p.id = ${id} AND p.journal_id = j.id AND j.user_id = ${user.id}
+      `;
       return sendJson(res, { deleted: id });
     }
 
@@ -310,5 +466,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(JSON.stringify({ message: 'paper-pwa listening', port: PORT, db: hasDB, r2: hasR2 }));
+  console.log(JSON.stringify({ message: 'mocha listening', port: PORT, db: hasDB, r2: hasR2 }));
 });
