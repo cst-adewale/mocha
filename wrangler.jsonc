@@ -12,7 +12,7 @@
   "r2_buckets": [
     {
       "binding": "MEDIA_BUCKET",
-      "bucket_name": "paper-media"
+      "bucket_name": "mocha"
     }
   ],
   "observability": {
