@@ -450,18 +450,15 @@
 
     for (const file of files) {
       const li = document.createElement('li');
-      li.innerHTML = `<span class="fname">${esc(file.name)}</span><span class="fstat">Converting to WebP…</span>`;
+      li.innerHTML = `<span class="fname">${esc(file.name)}</span><span class="fstat">Preparing…</span>`;
       $('convLog').prepend(li);
       await new Promise((r) => setTimeout(r, 10));
 
       try {
         const res = await window.WebPConverter.convert(file, { quality, maxSide, sharpen });
-        li.querySelector('.fstat').textContent = 'Uploading to Cloudflare R2…';
+        li.querySelector('.fstat').textContent = 'Uploading…';
         const uploaded = await window.PaperAPI.uploadMedia(res.blob, 'photos');
-        const pct = res.origSize > 0 ? Math.round((1 - res.newSize / res.origSize) * 100) : 0;
-        const badge = uploaded.storedIn === 'r2' ? 'R2' : 'Local';
-        li.querySelector('.fstat').innerHTML =
-          `${window.WebPConverter.formatBytes(res.origSize)} → <strong>${window.WebPConverter.formatBytes(res.newSize)}</strong> WebP (${badge}) ${pct > 0 ? `<span class="saved">−${pct}%</span>` : ''}`;
+        li.querySelector('.fstat').innerHTML = `<span class="saved">Added</span>`;
 
         editor.addPhotoItem({
           url: uploaded.url,
@@ -568,7 +565,7 @@
       if (!f) return;
       $('jmPresetCover').value = 'custom';
       $('jmCoverPreviewRow').hidden = false;
-      $('jmCoverStat').textContent = 'Converting to WebP & uploading…';
+      $('jmCoverStat').textContent = 'Uploading cover…';
       $('jmSave').disabled = true;
       $('jmSave').textContent = 'Uploading cover…';
 
@@ -578,7 +575,7 @@
           $('jmCoverPreviewImg').src = res.dataUrl;
           const up = await window.PaperAPI.uploadMedia(res.blob, 'covers');
           pendingCustomCoverUrl = up.url;
-          $('jmCoverStat').textContent = `Ready: ${window.WebPConverter.formatBytes(res.origSize)} → ${window.WebPConverter.formatBytes(res.newSize)} WebP (${up.storedIn === 'r2' ? 'R2' : 'Local'})`;
+          $('jmCoverStat').textContent = 'Cover ready';
         } catch (err) {
           $('jmCoverStat').textContent = 'Error: ' + err.message;
         } finally {
@@ -656,7 +653,7 @@
       const idx = journals.indexOf(j);
       const row = document.createElement('button');
       row.className = 'search-item';
-      row.innerHTML = `<div><strong>${esc(j.title)}</strong><span>${esc(j.date || '')}${j.desc ? ' · ' + esc(j.desc.slice(0, 44)) : ''}</span></div><span>${j.pageCount || 0} p</span>`;
+      row.innerHTML = `<div><strong>${esc(j.title)}</strong><span>${esc(j.date || '')}${j.desc ? ' · ' + esc(j.desc) : ''}</span></div><span>${j.pageCount || 0} p</span>`;
       row.onclick = () => {
         $('searchModal').hidden = true;
         if (bookView.mode === 'open') closeCurrentJournal();
@@ -667,10 +664,12 @@
   }
 
   async function triggerInstall() {
-    if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      const { outcome } = await deferredInstallPrompt.userChoice;
+    const promptEvt = deferredInstallPrompt || window.__mochaInstallPrompt;
+    if (promptEvt) {
       deferredInstallPrompt = null;
+      window.__mochaInstallPrompt = null;
+      promptEvt.prompt();
+      const { outcome } = await promptEvt.userChoice;
       if (outcome === 'accepted') {
         $('btnInstallTop').hidden = true;
         $('menuInstall').hidden = true;
@@ -696,6 +695,12 @@
   }
 
   function registerPWA() {
+    if (window.__mochaInstallPrompt) {
+      deferredInstallPrompt = window.__mochaInstallPrompt;
+      $('btnInstallTop').hidden = false;
+      $('menuInstall').hidden = false;
+    }
+
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     if (isStandalone) {
       $('btnInstallTop').hidden = true;
@@ -708,11 +713,13 @@
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
+      window.__mochaInstallPrompt = e;
       $('btnInstallTop').hidden = false;
       $('menuInstall').hidden = false;
     });
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
+      window.__mochaInstallPrompt = null;
       $('btnInstallTop').hidden = true;
       $('menuInstall').hidden = true;
       toast('Mocha installed!');

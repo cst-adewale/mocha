@@ -343,7 +343,7 @@ window.PaperTemplates = (() => {
         id: id('p'), journalId: jDemo, order: 2, template: 'lined',
         items: [
           { id: 'i31', type: 'text', x: 380, y: 240, w: 400, h: 80, rot: 0, text: 'WISH LIST', font: 'sans', fontSize: 52, color: '#2b2b32' },
-          { id: 'i32', type: 'text', x: 390, y: 450, w: 420, h: 200, rot: 0, text: '• Tap any spread to edit\n• Drop photos (auto WebP)\n• Sketch with Mocha tools', font: 'hand', fontSize: 42, color: '#45423d' }
+          { id: 'i32', type: 'text', x: 390, y: 450, w: 420, h: 200, rot: 0, text: '• Tap any spread to edit\n• Drop photos onto pages\n• Sketch with Mocha tools', font: 'hand', fontSize: 42, color: '#45423d' }
         ],
         inkDataUrl: null
       },
@@ -412,13 +412,22 @@ window.PaperTemplates = (() => {
 
     if (journal.showCoverTitle && journal.title) {
       ctx.save();
-      ctx.fillStyle = 'rgba(255,255,255,0.96)';
-      ctx.shadowColor = 'rgba(0,0,0,0.16)'; ctx.shadowBlur = 14;
+      const cx = spineW + (COVER_W - spineW) / 2;
+      // Sample center luminance so light/white covers get dark ink title instead of white-on-white
+      let isLightCover = false;
+      try {
+        const s = ctx.getImageData(Math.round(cx - 120), Math.round(COVER_H * 0.42), 240, 140).data;
+        let lumSum = 0;
+        for (let i = 0; i < s.length; i += 16) lumSum += 0.2126 * s[i] + 0.7152 * s[i + 1] + 0.0722 * s[i + 2];
+        isLightCover = (lumSum / (s.length / 16)) > 188;
+      } catch {}
+      ctx.fillStyle = isLightCover ? 'rgba(35, 36, 46, 0.92)' : 'rgba(255, 255, 255, 0.96)';
+      ctx.shadowColor = isLightCover ? 'rgba(255, 255, 255, 0.65)' : 'rgba(0, 0, 0, 0.32)';
+      ctx.shadowBlur = 14;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const words = journal.title.toUpperCase().split(/\s+/);
       const fs = words.some((w) => w.length > 8) ? 58 : 74;
       ctx.font = `700 ${fs}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
-      const cx = spineW + (COVER_W - spineW) / 2;
       const sy = COVER_H * 0.48 - ((words.length - 1) * fs * 0.56);
       words.forEach((w, i) => ctx.fillText(w, cx, sy + i * fs * 1.12));
       ctx.restore();

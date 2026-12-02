@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mocha-pwa-v9';
+const CACHE_NAME = 'mocha-pwa-v14';
 const SHELL = [
   './',
   './index.html',
@@ -11,6 +11,8 @@ const SHELL = [
   './js/editor.js',
   './js/app.js',
   './assets/icon.svg',
+  './assets/icon-192.png',
+  './assets/icon-512.png',
   './assets/cover-emerald.svg',
   './assets/cover-waves.jpg',
   './assets/cover-travel.jpg'

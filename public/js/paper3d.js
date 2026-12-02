@@ -196,7 +196,7 @@ window.Paper3D = (() => {
       const tanH = Math.tan(this.camera.fov * Math.PI / 360) * 2;
       const isMobilePortrait = w < 640 && h > w;
       this.dCarousel = Math.max((isMobilePortrait ? 3.5 : 3.35) / tanH, (isMobilePortrait ? 1.85 : 2.05) / (tanH * this.camera.aspect));
-      this.dOpen = Math.max(2.9 / tanH, (isMobilePortrait ? 2.52 : 3.45) / (tanH * this.camera.aspect));
+      this.dOpen = Math.max(2.9 / tanH, (isMobilePortrait ? 2.68 : 3.45) / (tanH * this.camera.aspect));
       this.camera.updateProjectionMatrix();
     }
 
@@ -278,9 +278,10 @@ window.Paper3D = (() => {
       if (!this.bookEntries[index]) return;
       this.openIdx = index;
       this.carouselTarget = index;
+      // Render pages BEFORE starting openAnim so the closed cover never vanishes into a blank frame
+      await this.setOpenPages(pages, 0);
       this.mode = 'open';
       this.openTarget = 1;
-      await this.setOpenPages(pages, 0);
     }
 
     async setOpenPages(pages, targetPageIdx = null) {
@@ -425,21 +426,20 @@ window.Paper3D = (() => {
 
       const isMobile = window.innerWidth < 640;
       const maxFan = isMobile ? 3 : 6;
-      const fanStepX = isMobile ? 0.042 : 0.132;
-      const stackStepZ = isMobile ? 0.045 : 0.072;
+      // Pin EVERY page's inner spine strictly to x = 0 so a gap can NEVER open at the spine
+      // while opening or mid-flip; fan background pages cleanly outward via subtle scale.x + Z depth!
+      const fanGrowX = isMobile ? 0.036 : 0.088;
+      const stackStepZ = isMobile ? 0.042 : 0.068;
 
       const rightRest = -V_ANGLE * openE;
       const leftRest = -Math.PI + V_ANGLE;
 
-      // 1. Front Cover Leaf opens rigidly around x = 0, z = 0 (zero center gap!)
+      // 1. Front Cover Leaf stays pinned at x = 0 throughout the entire opening & page-flip
       const coverAngle = leftRest * openE;
-      const leftBehindCover = clamp(cur, 0, maxFan);
+      const leftBehindCover = clamp(Math.floor(cur) + Math.max(0, (cur - Math.floor(cur) - 0.5) * 2), 0, maxFan);
       this.frontCoverLeaf.rotation.y = coverAngle;
-      this.frontCoverLeaf.position.set(
-        -leftBehindCover * fanStepX * openE,
-        0,
-        -leftBehindCover * stackStepZ * openE
-      );
+      this.frontCoverLeaf.position.set(0, 0, -leftBehindCover * stackStepZ * openE);
+      this.frontCoverLeaf.scale.set(1 + leftBehindCover * fanGrowX * openE, 1, 1);
 
       const coverAlpha = clamp(1 - (openE - 0.50) / 0.30, 0, 1);
       this.frontCoverLeaf.userData.coverFrontMesh.visible = coverAlpha > 0.01;
@@ -449,32 +449,33 @@ window.Paper3D = (() => {
       this.frontCoverLeaf.userData.insideMat.color.setScalar(left0Shade);
       this.frontCoverLeaf.userData.coreMat.color.setHex(0xf1ece2).multiplyScalar(left0Shade);
 
-      // 2. Watertight Thick Rigid Spread Leaves
+      // 2. Watertight Thick Rigid Spread Leaves (all pinned at spine x = 0!)
       let maxRightDist = 0;
       for (let i = 0; i < n; i++) {
         const leaf = this.openLeaves[i];
         const t = clamp(cur - i, 0, 1);
         const smoothT = t * t * (3 - 2 * t);
-        let fanX = 0, fanZ = 0, shade = 1;
+        let fanZ = 0, fanScaleX = 1, shade = 1;
 
         if (i < cur - 0.001) {
           const distL = Math.min(Math.max(0, (cur - 1) - i), maxFan);
           const settle = clamp(cur - i, 0, 1);
-          fanX = -distL * fanStepX * settle * openE;
           fanZ = -distL * stackStepZ * settle * openE;
+          fanScaleX = 1 + distL * fanGrowX * settle * openE;
           shade = 1 - Math.min(distL, 6) * 0.042;
         } else {
           const distR = Math.min(Math.max(0, i - cur), maxFan);
           maxRightDist = Math.max(maxRightDist, distR);
-          fanX = distR * fanStepX * openE;
           const closedZ = -distR * (LEAF_THICK + 0.002);
           const openZ = -distR * stackStepZ;
           fanZ = closedZ + (openZ - closedZ) * openE;
+          fanScaleX = 1 + distR * fanGrowX * openE;
           shade = 1 - Math.min(distR, 6) * 0.042;
         }
 
-        const liftZ = 0.01 * Math.sin(Math.PI * smoothT);
-        leaf.position.set(fanX, 0, fanZ + liftZ);
+        const liftZ = 0.008 * Math.sin(Math.PI * smoothT);
+        leaf.position.set(0, 0, fanZ + liftZ);
+        leaf.scale.set(fanScaleX, 1, 1);
         leaf.rotation.y = rightRest + (leftRest - rightRest) * smoothT;
 
         leaf.userData.frontMat.color.setScalar(shade);
@@ -488,7 +489,8 @@ window.Paper3D = (() => {
         this.backCoverBoard.material.forEach((m) => { m.opacity = coverAlpha; });
         const backClosedZ = -(maxRightDist * (LEAF_THICK + 0.002) + LEAF_THICK);
         const backOpenZ = -(maxRightDist * stackStepZ + LEAF_THICK);
-        this.backCoverBoard.position.set(maxRightDist * fanStepX * openE, 0, backClosedZ + (backOpenZ - backClosedZ) * openE);
+        this.backCoverBoard.position.set(0, 0, backClosedZ + (backOpenZ - backClosedZ) * openE);
+        this.backCoverBoard.scale.set(1 + maxRightDist * fanGrowX * openE, 1, 1);
         this.backCoverBoard.rotation.y = rightRest;
       }
 

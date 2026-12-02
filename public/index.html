@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#7E7C9E" id="metaTheme" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -10,12 +12,23 @@
   <title>Mocha</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
-  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192.png" />
+  <script>
+    window.__mochaInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.__mochaInstallPrompt = e;
+    });
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;1,500&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;1,500&display=swap"
+    rel="stylesheet" />
   <link rel="stylesheet" href="./css/app.css" />
 </head>
+
 <body>
   <!-- Full-viewport GPU Canvas (Mocha Moleskine Carousel + Hinged Open Book) -->
   <canvas id="stage3d" aria-label="Mocha Journals"></canvas>
@@ -25,14 +38,25 @@
     <div class="bar-group left">
       <!-- Closed Journals View: Library icon -->
       <button class="glass-btn solid-white" id="btnLibrary" title="Journals" aria-label="Journals">
-        <svg viewBox="0 0 24 24"><path d="M5 5v14M9.5 5v14M14 5v14M17.5 6l3 12.5"/></svg>
+        <svg viewBox="0 0 24 24">
+          <path d="M5 5v14M9.5 5v14M14 5v14M17.5 6l3 12.5" />
+        </svg>
       </button>
       <!-- Open Journal View: [Open Book] + [Grid] exact pair -->
-      <button class="glass-btn ring-active" id="btnSpreadView" title="Spread View (tap again to close)" aria-label="Spread view" hidden>
-        <svg viewBox="0 0 24 24"><path d="M12 6.5c-2-1.4-4.8-1.6-7.5-.7v11.7c2.7-.9 5.5-.7 7.5.7m0-11.7c2-1.4 4.8-1.6 7.5-.7v11.7c-2.7-.9-5.5-.7-7.5.7m0-11.7v11.7"/></svg>
+      <button class="glass-btn ring-active" id="btnSpreadView" title="Spread View (tap again to close)"
+        aria-label="Spread view" hidden>
+        <svg viewBox="0 0 24 24">
+          <path
+            d="M12 6.5c-2-1.4-4.8-1.6-7.5-.7v11.7c2.7-.9 5.5-.7 7.5.7m0-11.7c2-1.4 4.8-1.6 7.5-.7v11.7c-2.7-.9-5.5-.7-7.5.7m0-11.7v11.7" />
+        </svg>
       </button>
       <button class="glass-btn" id="btnGridView" title="Grid View" aria-label="Grid overview" hidden>
-        <svg viewBox="0 0 24 24"><rect x="4.5" y="4.5" width="6" height="6" rx="1.2"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.2"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.2"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.2"/></svg>
+        <svg viewBox="0 0 24 24">
+          <rect x="4.5" y="4.5" width="6" height="6" rx="1.2" />
+          <rect x="13.5" y="4.5" width="6" height="6" rx="1.2" />
+          <rect x="4.5" y="13.5" width="6" height="6" rx="1.2" />
+          <rect x="13.5" y="13.5" width="6" height="6" rx="1.2" />
+        </svg>
       </button>
     </div>
 
@@ -43,7 +67,9 @@
         <button type="button" class="status-action" id="btnAuthAction">Sign in</button>
       </div>
       <button class="install-pill" id="btnInstallTop" title="Install Mocha on your device" aria-label="Install Mocha">
-        <svg viewBox="0 0 24 24"><path d="M12 4v11M8 11.5L12 15.5l4-4M5 18.5h14"/></svg>
+        <svg viewBox="0 0 24 24">
+          <path d="M12 4v11M8 11.5L12 15.5l4-4M5 18.5h14" />
+        </svg>
         <span>Install</span>
       </button>
     </div>
@@ -53,10 +79,15 @@
         <span class="sort-123"><span>1</span><span>2</span><span>3</span></span>
       </button>
       <button class="glass-btn" id="btnSearch" title="Search" aria-label="Search journals">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.2"/><path d="M16 16l4.2 4.2"/></svg>
+        <svg viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="6.2" />
+          <path d="M16 16l4.2 4.2" />
+        </svg>
       </button>
       <button class="glass-btn" id="btnMenu" title="Menu" aria-label="Menu">
-        <svg viewBox="0 0 24 24"><path d="M5 7.5h14M5 12h14M5 16.5h14"/></svg>
+        <svg viewBox="0 0 24 24">
+          <path d="M5 7.5h14M5 12h14M5 16.5h14" />
+        </svg>
       </button>
     </div>
   </header>
@@ -73,16 +104,27 @@
   <!-- Bottom Floating Circular Action Bar (Exact 4 crisp white pills) -->
   <nav class="bottom-bar" id="bottomBar" aria-label="Journal Actions">
     <button class="pill-btn" id="btnMore" title="Journal & Cover Settings" aria-label="Journal settings">
-      <svg viewBox="0 0 24 24"><circle cx="6.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="17.5" cy="12" r="1.4" fill="currentColor" stroke="none"/></svg>
+      <svg viewBox="0 0 24 24">
+        <circle cx="6.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+        <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+        <circle cx="17.5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      </svg>
     </button>
     <button class="pill-btn" id="btnShare" title="Share / Export" aria-label="Export">
-      <svg viewBox="0 0 24 24"><path d="M12 15V4.5M8.2 8.2 12 4.4l3.8 3.8M5.5 13.5v4.8a1.7 1.7 0 0 0 1.7 1.7h9.6a1.7 1.7 0 0 0 1.7-1.7v-4.8"/></svg>
+      <svg viewBox="0 0 24 24">
+        <path d="M12 15V4.5M8.2 8.2 12 4.4l3.8 3.8M5.5 13.5v4.8a1.7 1.7 0 0 0 1.7 1.7h9.6a1.7 1.7 0 0 0 1.7-1.7v-4.8" />
+      </svg>
     </button>
     <button class="pill-btn" id="btnDelete" title="Delete" aria-label="Delete">
-      <svg viewBox="0 0 24 24"><path d="M5.5 7h13M9.5 7V5.3a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7M7.2 7l.9 11.4a1.5 1.5 0 0 0 1.5 1.4h4.8a1.5 1.5 0 0 0 1.5-1.4L16.8 7M10.2 10.8v5.5M13.8 10.8v5.5"/></svg>
+      <svg viewBox="0 0 24 24">
+        <path
+          d="M5.5 7h13M9.5 7V5.3a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V7M7.2 7l.9 11.4a1.5 1.5 0 0 0 1.5 1.4h4.8a1.5 1.5 0 0 0 1.5-1.4L16.8 7M10.2 10.8v5.5M13.8 10.8v5.5" />
+      </svg>
     </button>
     <button class="pill-btn" id="btnAdd" title="Add New" aria-label="Add new">
-      <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></svg>
+      <svg viewBox="0 0 24 24">
+        <path d="M12 5.5v13M5.5 12h13" />
+      </svg>
     </button>
   </nav>
 
@@ -99,24 +141,39 @@
       <div class="ed-group">
         <button class="ed-pill primary" id="edDone">Done</button>
         <button class="ed-icon-btn" id="edUndo" title="Undo (Ctrl+Z)" aria-label="Undo">
-          <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+          <svg viewBox="0 0 24 24">
+            <path d="M9 14 4 9l5-5" />
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+          </svg>
         </button>
         <button class="ed-icon-btn" id="edRedo" title="Redo (Ctrl+Y)" aria-label="Redo">
-          <svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+          <svg viewBox="0 0 24 24">
+            <path d="M15 14l5-5-5-5" />
+            <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+          </svg>
         </button>
       </div>
 
       <div class="ed-group center">
-        <button class="ed-pill" id="edAddPhoto" title="Import Photos (Auto-WebP → Cloudflare R2)">
-          <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5 15.5 11 7 19"/></svg>
+        <button class="ed-pill" id="edAddPhoto" title="Add Photos">
+          <svg viewBox="0 0 24 24">
+            <rect x="3.5" y="5" width="17" height="14" rx="2.2" />
+            <circle cx="9" cy="10" r="1.6" />
+            <path d="M20.5 15.5 15.5 11 7 19" />
+          </svg>
           <span>Photo</span>
         </button>
         <button class="ed-pill" id="edAddText" title="Add Handwritten / Typed Note">
-          <svg viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg>
+          <svg viewBox="0 0 24 24">
+            <path d="M5 7V5h14v2M12 5v14M9 19h6" />
+          </svg>
           <span>Text</span>
         </button>
         <button class="ed-pill" id="edTemplateBtn" title="Page Template">
-          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/></svg>
+          <svg viewBox="0 0 24 24">
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+            <path d="M4 10h16M10 4v16" />
+          </svg>
           <span>Paper</span>
         </button>
       </div>
@@ -124,7 +181,9 @@
       <div class="ed-group">
         <button class="ed-icon-btn" id="edZoomReset" title="Reset Zoom (100%)" aria-label="Reset zoom">100%</button>
         <button class="ed-icon-btn" id="edClearInk" title="Clear Drawing Strokes" aria-label="Clear ink">
-          <svg viewBox="0 0 24 24"><path d="M5.5 7h13M9.5 7V5h5v2M7.5 7l.8 11.5h7.4L16.5 7"/></svg>
+          <svg viewBox="0 0 24 24">
+            <path d="M5.5 7h13M9.5 7V5h5v2M7.5 7l.8 11.5h7.4L16.5 7" />
+          </svg>
         </button>
       </div>
     </div>
@@ -181,58 +240,58 @@
         <div class="tool-nibs" id="toolNibs" role="radiogroup" aria-label="Drawing Tools">
           <button class="nib-btn" data-tool="select" title="Arrange Photos & Notes (V)">
             <svg viewBox="0 0 40 76" class="nib-svg">
-              <rect x="7" y="18" width="26" height="58" rx="13" fill="#3a3d4f"/>
-              <path d="M16 32l10 8-4.8 1.2L24 46l-2.8 1.2-2.8-4.8-3.4 3.6z" fill="#fff"/>
+              <rect x="7" y="18" width="26" height="58" rx="13" fill="#3a3d4f" />
+              <path d="M16 32l10 8-4.8 1.2L24 46l-2.8 1.2-2.8-4.8-3.4 3.6z" fill="#fff" />
             </svg>
             <span class="nib-label">Move</span>
           </button>
           <button class="nib-btn active" data-tool="fountain" title="Fountain Pen (1)">
             <svg viewBox="0 0 40 76" class="nib-svg">
-              <path d="M20 4 L29 24 L26 30 L14 30 L11 24 Z" fill="#d9dde4" stroke="#8e94a0" stroke-width="1"/>
-              <line x1="20" y1="4" x2="20" y2="18" stroke="#454a57" stroke-width="1.4"/>
-              <circle cx="20" cy="19" r="1.8" fill="#454a57"/>
-              <rect x="11" y="30" width="18" height="46" rx="2" fill="#252834"/>
-              <rect x="11" y="35" width="18" height="4" class="nib-tint" fill="#1e1f26"/>
+              <path d="M20 4 L29 24 L26 30 L14 30 L11 24 Z" fill="#d9dde4" stroke="#8e94a0" stroke-width="1" />
+              <line x1="20" y1="4" x2="20" y2="18" stroke="#454a57" stroke-width="1.4" />
+              <circle cx="20" cy="19" r="1.8" fill="#454a57" />
+              <rect x="11" y="30" width="18" height="46" rx="2" fill="#252834" />
+              <rect x="11" y="35" width="18" height="4" class="nib-tint" fill="#1e1f26" />
             </svg>
             <span class="nib-label">Pen</span>
           </button>
           <button class="nib-btn" data-tool="pencil" title="Sketch Pencil (2)">
             <svg viewBox="0 0 40 76" class="nib-svg">
-              <polygon points="20,5 28,26 12,26" fill="#e8cfa8"/>
-              <polygon points="20,5 23,13 17,13" class="nib-tint" fill="#3b3d46"/>
-              <rect x="12" y="26" width="16" height="50" fill="#444854"/>
-              <rect x="17" y="26" width="6" height="50" fill="#555a69"/>
+              <polygon points="20,5 28,26 12,26" fill="#e8cfa8" />
+              <polygon points="20,5 23,13 17,13" class="nib-tint" fill="#3b3d46" />
+              <rect x="12" y="26" width="16" height="50" fill="#444854" />
+              <rect x="17" y="26" width="6" height="50" fill="#555a69" />
             </svg>
             <span class="nib-label">Pencil</span>
           </button>
           <button class="nib-btn" data-tool="marker" title="Chisel Marker (3)">
             <svg viewBox="0 0 40 76" class="nib-svg">
-              <path d="M14 14 L26 9 L28 24 L12 24 Z" class="nib-tint" fill="#f2b84b"/>
-              <rect x="10" y="24" width="20" height="52" rx="3" fill="#f0f1f5"/>
-              <rect x="10" y="32" width="20" height="10" class="nib-tint" fill="#f2b84b"/>
+              <path d="M14 14 L26 9 L28 24 L12 24 Z" class="nib-tint" fill="#f2b84b" />
+              <rect x="10" y="24" width="20" height="52" rx="3" fill="#f0f1f5" />
+              <rect x="10" y="32" width="20" height="10" class="nib-tint" fill="#f2b84b" />
             </svg>
             <span class="nib-label">Marker</span>
           </button>
           <button class="nib-btn" data-tool="watercolor" title="Watercolor Brush (4)">
             <svg viewBox="0 0 40 76" class="nib-svg">
-              <path d="M20 3 C26 12 28 21 25 27 L15 27 C12 21 14 12 20 3 Z" class="nib-tint" fill="#5897d6"/>
-              <rect x="13" y="27" width="14" height="10" fill="#c7cbd4"/>
-              <path d="M13 37 L27 37 L25 76 L15 76 Z" fill="#384052"/>
+              <path d="M20 3 C26 12 28 21 25 27 L15 27 C12 21 14 12 20 3 Z" class="nib-tint" fill="#5897d6" />
+              <rect x="13" y="27" width="14" height="10" fill="#c7cbd4" />
+              <path d="M13 37 L27 37 L25 76 L15 76 Z" fill="#384052" />
             </svg>
             <span class="nib-label">Brush</span>
           </button>
           <button class="nib-btn" data-tool="roller" title="Fill / Ribbon (5)">
             <svg viewBox="0 0 40 76" class="nib-svg">
-              <rect x="8" y="10" width="24" height="14" rx="4" class="nib-tint" fill="#e86f68"/>
-              <path d="M32 17 h3 v11 H20 v8" fill="none" stroke="#b9bec9" stroke-width="2.5" stroke-linecap="round"/>
-              <rect x="15" y="36" width="10" height="40" rx="4" fill="#2d313e"/>
+              <rect x="8" y="10" width="24" height="14" rx="4" class="nib-tint" fill="#e86f68" />
+              <path d="M32 17 h3 v11 H20 v8" fill="none" stroke="#b9bec9" stroke-width="2.5" stroke-linecap="round" />
+              <rect x="15" y="36" width="10" height="40" rx="4" fill="#2d313e" />
             </svg>
             <span class="nib-label">Fill</span>
           </button>
           <button class="nib-btn" data-tool="eraser" title="Eraser (6)">
             <svg viewBox="0 0 40 76" class="nib-svg">
-              <rect x="11" y="12" width="18" height="22" rx="4" fill="#f3b6be"/>
-              <rect x="11" y="30" width="18" height="46" rx="2" fill="#e4e6ed"/>
+              <rect x="11" y="12" width="18" height="22" rx="4" fill="#f3b6be" />
+              <rect x="11" y="30" width="18" height="46" rx="2" fill="#e4e6ed" />
             </svg>
             <span class="nib-label">Eraser</span>
           </button>
@@ -313,7 +372,7 @@
           </div>
         </div>
         <div class="field" id="jmCustomPhotoRow" hidden>
-          <span>Upload Cover Image (Auto-converted to sharp WebP → Cloudflare R2)</span>
+          <span>Cover Image</span>
           <input type="file" id="jmCoverFile" accept="image/*,.heic,.heif,.tif,.tiff" />
           <div class="cover-preview-row" id="jmCoverPreviewRow" hidden>
             <img id="jmCoverPreviewImg" alt="Cover preview" />
@@ -332,16 +391,18 @@
   <div class="modal-backdrop" id="photoModal" hidden>
     <div class="sheet-card wide">
       <div class="sheet-header">
-        <h2>Add Photos <small>Sharp WebP → Cloudflare R2</small></h2>
+        <h2>Add Photos</h2>
         <button class="pop-close" data-close="photoModal">✕</button>
       </div>
       <div class="sheet-body">
         <div class="dropzone" id="photoDropzone">
-          <div class="dz-title">Drop photos here, paste (Ctrl+V), or <label class="dz-link">browse files<input type="file" id="photoFileInput" multiple accept="image/*,.heic,.heif,.tif,.tiff" hidden /></label></div>
-          <div class="dz-sub">Supports JPG · PNG · GIF · BMP · AVIF · WebP · SVG · HEIC · TIFF — converted locally to sharp lightweight WebP</div>
+          <div class="dz-title">Drop photos here, paste (Ctrl+V), or <label class="dz-link">browse files<input
+                type="file" id="photoFileInput" multiple accept="image/*,.heic,.heif,.tif,.tiff" hidden /></label></div>
+          <div class="dz-sub">Supports JPG, PNG, GIF, HEIC, WebP, SVG &amp; more</div>
         </div>
         <div class="conv-controls">
-          <label>Quality <input type="range" id="convQuality" min="0.65" max="0.98" step="0.01" value="0.88" /> <span id="convQVal">88%</span></label>
+          <label>Quality <input type="range" id="convQuality" min="0.65" max="0.98" step="0.01" value="0.88" /> <span
+              id="convQVal">88%</span></label>
           <label>Max Edge
             <select id="convMaxSide">
               <option value="1400">1400 px</option>
@@ -377,7 +438,8 @@
         <button class="pop-close" data-close="searchModal">✕</button>
       </div>
       <div class="sheet-body">
-        <input type="search" id="searchInput" class="search-input" placeholder="Search titles, dates, or descriptions…" autocomplete="off" />
+        <input type="search" id="searchInput" class="search-input" placeholder="Search journals, dates, or notes…"
+          autocomplete="off" />
         <div class="search-results" id="searchResults"></div>
       </div>
     </div>
@@ -387,7 +449,8 @@
   <div class="modal-backdrop" id="menuModal" hidden>
     <div class="sheet-card">
       <div class="sheet-header">
-        <h2 style="display:flex;align-items:center;gap:8px"><img src="./assets/icon.svg" alt="" style="width:24px;height:24px;border-radius:6px"/> Mocha</h2>
+        <h2 style="display:flex;align-items:center;gap:8px"><img src="./assets/icon.svg" alt=""
+            style="width:24px;height:24px;border-radius:6px" /> Mocha</h2>
         <button class="pop-close" data-close="menuModal">✕</button>
       </div>
       <div class="sheet-body menu-list">
@@ -440,7 +503,8 @@
   <div class="modal-backdrop" id="installModal" hidden>
     <div class="sheet-card small">
       <div class="sheet-header">
-        <h2 style="display:flex;align-items:center;gap:8px"><img src="./assets/icon.svg" alt="" style="width:24px;height:24px;border-radius:6px"/> Install Mocha</h2>
+        <h2 style="display:flex;align-items:center;gap:8px"><img src="./assets/icon.svg" alt=""
+            style="width:24px;height:24px;border-radius:6px" /> Install Mocha</h2>
         <button class="pop-close" data-close="installModal">✕</button>
       </div>
       <div class="sheet-body install-steps" id="installStepsBody"></div>
@@ -472,7 +536,8 @@
         </label>
         <label class="field">
           <span>Password</span>
-          <input type="password" id="authPassword" required minlength="6" placeholder="At least 6 characters" autocomplete="current-password" />
+          <input type="password" id="authPassword" required minlength="6" placeholder="At least 6 characters"
+            autocomplete="current-password" />
         </label>
         <div class="auth-error" id="authError" hidden></div>
         <button type="submit" class="sheet-btn primary auth-submit" id="authSubmit">Sign In</button>
@@ -491,4 +556,5 @@
   <script src="./js/editor.js"></script>
   <script src="./js/app.js"></script>
 </body>
+
 </html>
