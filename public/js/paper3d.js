@@ -195,8 +195,8 @@ window.Paper3D = (() => {
       this.camera.aspect = w / h;
       const tanH = Math.tan(this.camera.fov * Math.PI / 360) * 2;
       const isMobilePortrait = w < 640 && h > w;
-      this.dCarousel = Math.max((isMobilePortrait ? 3.5 : 3.35) / tanH, (isMobilePortrait ? 1.85 : 2.05) / (tanH * this.camera.aspect));
-      this.dOpen = Math.max(2.9 / tanH, (isMobilePortrait ? 2.68 : 3.45) / (tanH * this.camera.aspect));
+      this.dCarousel = Math.max((isMobilePortrait ? 3.5 : 3.35) / tanH, (isMobilePortrait ? 1.85 : 2.05) / (tanH * this.camera.aspect)) * 0.9;
+      this.dOpen = Math.max(2.9 / tanH, (isMobilePortrait ? 2.68 : 3.45) / (tanH * this.camera.aspect)) * 0.9;
       this.camera.updateProjectionMatrix();
     }
 

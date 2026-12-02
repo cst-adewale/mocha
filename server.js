@@ -40,9 +40,16 @@ for (const fname of ['.env', '.dev.vars']) {
   }
 }
 
-const cleanEnv = (v) => (v ? String(v).trim().replace(/^["']|["']$/g, '') : '');
-const DATABASE_URL = cleanEnv(process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL);
-const R2_ACCOUNT_ID = cleanEnv(process.env.R2_ACCOUNT_ID);
+const cleanEnv = (v) => (v ? String(v).trim().replace(/^psql\s+/i, '').replace(/^["']|["']$/g, '').trim() : '');
+const DATABASE_URL = cleanEnv(
+  process.env.DATABASE_URL ||
+  process.env.POSTGRES_URL ||
+  process.env.POSTGRESQL_URL ||
+  process.env.NEON_DATABASE_URL ||
+  process.env.NEON_URL ||
+  process.env.DB_URL
+);
+const R2_ACCOUNT_ID = cleanEnv(process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID);
 const R2_ACCESS_KEY_ID = cleanEnv(process.env.R2_ACCESS_KEY_ID);
 const R2_SECRET_ACCESS_KEY = cleanEnv(process.env.R2_SECRET_ACCESS_KEY);
 const R2_BUCKET = cleanEnv(process.env.R2_BUCKET_NAME) || 'mocha';
@@ -245,7 +252,20 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/health' && req.method === 'GET') {
-      return sendJson(res, { ok: true, host: 'render', cloud: hasDB && hasR2, db: hasDB, storage: hasR2 });
+      return sendJson(res, {
+        ok: true,
+        host: 'render',
+        cloud: hasDB && hasR2,
+        db: hasDB,
+        storage: hasR2,
+        envCheck: {
+          dbVar: Boolean(DATABASE_URL),
+          r2Account: Boolean(R2_ACCOUNT_ID),
+          r2Key: Boolean(R2_ACCESS_KEY_ID),
+          r2Secret: Boolean(R2_SECRET_ACCESS_KEY),
+          bucket: R2_BUCKET
+        }
+      });
     }
 
     /* ---------------- AUTHENTICATION ROUTES ---------------- */

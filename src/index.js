@@ -149,9 +149,11 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
-    const hasDB = Boolean(env.DATABASE_URL);
+    const cleanDb = (v) => (v ? String(v).trim().replace(/^psql\s+/i, '').replace(/^["']|["']$/g, '').trim() : '');
+    const dbUrl = cleanDb(env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRESQL_URL || env.NEON_DATABASE_URL || env.NEON_URL);
+    const hasDB = Boolean(dbUrl);
     const hasR2 = Boolean(env.MEDIA_BUCKET);
-    const sql = hasDB ? neon(env.DATABASE_URL) : null;
+    const sql = hasDB ? neon(dbUrl) : null;
 
     if (pathname === '/api/health' && request.method === 'GET') {
       return json({ ok: true, host: 'cloudflare', cloud: hasDB && hasR2, db: hasDB, storage: hasR2 });

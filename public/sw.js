@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mocha-pwa-v15';
+const CACHE_NAME = 'mocha-pwa-v17';
 const SHELL = [
   './',
   './index.html',
@@ -54,7 +54,7 @@ self.addEventListener('fetch', (e) => {
     e.waitUntil(
       caches.open(CACHE_NAME)
         .then((cache) => cache.put(e.request, copy))
-        .catch(() => {})
+        .catch(() => { })
     );
   };
 

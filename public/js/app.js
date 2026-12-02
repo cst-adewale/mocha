@@ -707,12 +707,6 @@
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredInstallPrompt = e;
-      window.__mochaInstallPrompt = e;
-      $('menuInstall').hidden = false;
-    });
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
       window.__mochaInstallPrompt = null;
