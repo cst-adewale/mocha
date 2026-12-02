@@ -618,7 +618,6 @@
       e.target.value = '';
     };
     $('menuInstall').onclick = triggerInstall;
-    $('btnInstallTop').onclick = triggerInstall;
 
     document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => { $(b.dataset.close).hidden = true; }; });
     document.querySelectorAll('.modal-backdrop').forEach((bd) => {
@@ -664,6 +663,7 @@
   }
 
   async function triggerInstall() {
+    $('menuModal').hidden = true;
     const promptEvt = deferredInstallPrompt || window.__mochaInstallPrompt;
     if (promptEvt) {
       deferredInstallPrompt = null;
@@ -671,7 +671,6 @@
       promptEvt.prompt();
       const { outcome } = await promptEvt.userChoice;
       if (outcome === 'accepted') {
-        $('btnInstallTop').hidden = true;
         $('menuInstall').hidden = true;
         toast('Mocha installed!');
       }
@@ -697,13 +696,11 @@
   function registerPWA() {
     if (window.__mochaInstallPrompt) {
       deferredInstallPrompt = window.__mochaInstallPrompt;
-      $('btnInstallTop').hidden = false;
       $('menuInstall').hidden = false;
     }
 
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     if (isStandalone) {
-      $('btnInstallTop').hidden = true;
       $('menuInstall').hidden = true;
     }
 
@@ -714,13 +711,11 @@
       e.preventDefault();
       deferredInstallPrompt = e;
       window.__mochaInstallPrompt = e;
-      $('btnInstallTop').hidden = false;
       $('menuInstall').hidden = false;
     });
     window.addEventListener('appinstalled', () => {
       deferredInstallPrompt = null;
       window.__mochaInstallPrompt = null;
-      $('btnInstallTop').hidden = true;
       $('menuInstall').hidden = true;
       toast('Mocha installed!');
     });

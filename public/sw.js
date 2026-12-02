@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mocha-pwa-v14';
+const CACHE_NAME = 'mocha-pwa-v15';
 const SHELL = [
   './',
   './index.html',
@@ -45,13 +45,24 @@ self.addEventListener('fetch', (e) => {
     /\.(html|js|css|webmanifest)$/i.test(url.pathname) ||
     url.pathname === '/';
 
+  // Clone the response synchronously, before waiting for caches.open(). The browser can
+  // start consuming the original as soon as respondWith resolves, which makes a later
+  // Response.clone() throw "body is already used".
+  const cacheResponse = (response) => {
+    if (!response || !response.ok || response.bodyUsed) return;
+    const copy = response.clone();
+    e.waitUntil(
+      caches.open(CACHE_NAME)
+        .then((cache) => cache.put(e.request, copy))
+        .catch(() => {})
+    );
+  };
+
   if (isCode) {
     e.respondWith(
       fetch(e.request)
         .then((res) => {
-          if (res && res.ok) {
-            caches.open(CACHE_NAME).then((c) => c.put(e.request, res.clone()));
-          }
+          cacheResponse(res);
           return res;
         })
         .catch(() => caches.match(e.request))
@@ -64,7 +75,7 @@ self.addEventListener('fetch', (e) => {
     caches.match(e.request).then((cached) => {
       const fetched = fetch(e.request)
         .then((res) => {
-          if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put(e.request, res.clone()));
+          cacheResponse(res);
           return res;
         })
         .catch(() => cached);
