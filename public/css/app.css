@@ -98,33 +98,85 @@ html, body {
 }
 .glass-btn[hidden] { display: none; }
 
-/* Top-Center Install PWA Pill */
-.install-pill {
-  pointer-events: auto;
+/* Top-Center Account Status + Install Pills */
+.center-pills {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  max-width: calc(100vw - 170px);
+}
+.auth-status-pill {
+  pointer-events: auto;
   height: 36px;
-  padding: 0 14px;
+  padding: 0 6px 0 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--white);
+  font: 600 12.5px/1 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  white-space: nowrap;
+}
+.status-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
+  background: #f5b841;
+  box-shadow: 0 0 0 2px rgba(245, 184, 65, 0.25);
+}
+.auth-status-pill.signed-in .status-dot {
+  background: #5ee38c;
+  box-shadow: 0 0 0 2px rgba(94, 227, 140, 0.28);
+}
+.status-label { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.status-action {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink-ui);
+  font: 700 11.5px/1 var(--font-ui);
+  cursor: pointer;
+}
+.status-action:hover { background: #fff; }
+.install-pill {
+  pointer-events: auto;
+  height: 36px;
+  padding: 0 13px;
   border-radius: 999px;
   border: 1.5px solid var(--glass-border);
   background: rgba(255, 255, 255, 0.14);
   color: var(--white);
-  font: 600 13px/1 var(--font-ui);
+  font: 600 12.5px/1 var(--font-ui);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   transition: transform 0.16s cubic-bezier(.2,.8,.2,1), background 0.2s;
+  white-space: nowrap;
 }
 .install-pill:hover { background: rgba(255, 255, 255, 0.24); }
-.install-pill:active { transform: translateX(-50%) scale(0.94); }
+.install-pill:active { transform: scale(0.94); }
 .install-pill[hidden] { display: none; }
 .install-pill svg {
-  width: 15px; height: 15px;
+  width: 14px; height: 14px;
   fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.cover-preview-row {
+  display: flex; align-items: center; gap: 10px; margin-top: 4px;
+}
+.cover-preview-row[hidden] { display: none; }
+.cover-preview-row img {
+  width: 44px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid #dcdfe9;
 }
 .install-steps { font-size: 13.5px; line-height: 1.5; color: #434759; }
 .install-steps ol { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
@@ -913,9 +965,10 @@ html, body {
 
 /* Mobile Responsive Polish (Phone Portrait & Small Landscape) */
 @media (max-width: 680px) {
-  .top-bar { padding: calc(var(--safe-t) + 12px) 14px 0; }
-  .glass-btn { width: 39px; height: 39px; }
-  .journal-header { top: calc(var(--safe-t) + 60px); }
+  .top-bar { padding: calc(var(--safe-t) + 12px) 12px 0; }
+  .glass-btn { width: 38px; height: 38px; }
+  .center-pills { top: calc(var(--safe-t) + 56px); max-width: 94vw; }
+  .journal-header { top: calc(var(--safe-t) + 104px); }
   .bottom-bar { bottom: calc(var(--safe-b) + 20px); gap: 12px; }
   .pill-btn { width: 46px; height: 46px; }
   .editor-stage { padding: 4px 4px 8px; }

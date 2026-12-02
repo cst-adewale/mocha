@@ -36,10 +36,17 @@
       </button>
     </div>
 
-    <button class="install-pill" id="btnInstallTop" title="Install Mocha on your device" aria-label="Install Mocha">
-      <svg viewBox="0 0 24 24"><path d="M12 4v11M8 11.5L12 15.5l4-4M5 18.5h14"/></svg>
-      <span>Install</span>
-    </button>
+    <div class="center-pills">
+      <div class="auth-status-pill" id="authStatusPill">
+        <span class="status-dot" id="authDot"></span>
+        <span class="status-label" id="authLabel">Not signed in</span>
+        <button type="button" class="status-action" id="btnAuthAction">Sign in</button>
+      </div>
+      <button class="install-pill" id="btnInstallTop" title="Install Mocha on your device" aria-label="Install Mocha">
+        <svg viewBox="0 0 24 24"><path d="M12 4v11M8 11.5L12 15.5l4-4M5 18.5h14"/></svg>
+        <span>Install</span>
+      </button>
+    </div>
 
     <div class="bar-group right">
       <button class="glass-btn sort-btn" id="btnSort" title="Sort Journals" aria-label="Sort journals">
@@ -308,7 +315,10 @@
         <div class="field" id="jmCustomPhotoRow" hidden>
           <span>Upload Cover Image (Auto-converted to sharp WebP → Cloudflare R2)</span>
           <input type="file" id="jmCoverFile" accept="image/*,.heic,.heif,.tif,.tiff" />
-          <div class="mini-stat" id="jmCoverStat"></div>
+          <div class="cover-preview-row" id="jmCoverPreviewRow" hidden>
+            <img id="jmCoverPreviewImg" alt="Cover preview" />
+            <div class="mini-stat" id="jmCoverStat"></div>
+          </div>
         </div>
       </div>
       <div class="sheet-footer">

@@ -14,6 +14,7 @@
   let editor = null;
   let editingJournalId = null;
   let pendingCustomCoverUrl = null;
+  let pendingCoverPromise = null;
   let deferredInstallPrompt = null;
 
   let toastTimer = null;
@@ -130,7 +131,7 @@
       }
     };
 
-    $('menuSignOut').onclick = async () => {
+    async function performSignOut() {
       $('menuModal').hidden = true;
       if (bookView.mode === 'open') closeCurrentJournal();
       await window.PaperAPI.logout();
@@ -145,18 +146,31 @@
       });
       showAuthGate('login');
       toast('Signed out');
+    }
+
+    $('menuSignOut').onclick = performSignOut;
+    $('btnAuthAction').onclick = () => {
+      if (window.PaperAPI.getUser()) performSignOut();
+      else showAuthGate('login');
     };
   }
 
   function updateSyncStatusUI(status) {
     $('syncIcon').innerHTML = status.cloud ? ICON_CLOUD_OK : ICON_CLOUD_OFF;
     const user = status.user || window.PaperAPI.getUser();
+    const pill = $('authStatusPill');
     if (user) {
       $('accountCard').hidden = false;
       $('acctName').textContent = user.name;
       $('acctEmail').textContent = user.email;
+      pill.classList.add('signed-in');
+      $('authLabel').textContent = user.name.split(/\s+/)[0] || 'Signed in';
+      $('btnAuthAction').textContent = 'Sign out';
     } else {
       $('accountCard').hidden = true;
+      pill.classList.remove('signed-in');
+      $('authLabel').textContent = status.db ? 'Not signed in' : 'Local mode';
+      $('btnAuthAction').textContent = 'Sign in';
     }
 
     if (status.cloud && status.storage) {
@@ -339,6 +353,7 @@
     if (!journal) return;
     editingJournalId = journal.id;
     pendingCustomCoverUrl = null;
+    pendingCoverPromise = null;
     $('journalModalTitle').textContent = isNew ? 'New Journal' : 'Journal Details';
     $('jmTitle').value = journal.title || '';
     $('jmDate').value = journal.date || new Date().toISOString().slice(0, 10);
@@ -348,11 +363,19 @@
     $('jmBgShelf').value = journal.bgShelf || '#7E7C9E';
     $('jmBgOpen').value = journal.bgOpen || '#444B6E';
     $('jmCoverStat').textContent = '';
+    $('jmCoverPreviewRow').hidden = true;
+    $('jmSave').disabled = false;
+    $('jmSave').textContent = 'Save Changes';
 
     const sel = $('jmPresetCover');
     if (!journal.coverImage) sel.value = 'solid';
     else if ([...sel.options].some((o) => o.value === journal.coverImage)) sel.value = journal.coverImage;
-    else sel.value = 'custom';
+    else {
+      sel.value = 'custom';
+      $('jmCoverPreviewImg').src = journal.coverImage;
+      $('jmCoverStat').textContent = 'Current custom cover';
+      $('jmCoverPreviewRow').hidden = false;
+    }
     $('jmCustomPhotoRow').hidden = sel.value !== 'custom';
     $('journalModal').hidden = false;
   }
@@ -360,25 +383,42 @@
   async function saveJournalSettings() {
     const j = journals.find((x) => x.id === editingJournalId);
     if (!j) return;
-    j.title = $('jmTitle').value.trim() || 'Journal';
-    j.date = $('jmDate').value;
-    j.desc = $('jmDesc').value.trim();
-    j.coverColor = $('jmCoverCol').value;
-    j.spineColor = $('jmSpineCol').value;
-    j.bgShelf = $('jmBgShelf').value;
-    j.bgOpen = $('jmBgOpen').value;
-    j.updatedAt = Date.now();
+    const saveBtn = $('jmSave');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving…';
 
-    const sel = $('jmPresetCover').value;
-    if (sel === 'solid') j.coverImage = null;
-    else if (sel === 'custom') { if (pendingCustomCoverUrl) j.coverImage = pendingCustomCoverUrl; }
-    else j.coverImage = sel;
+    try {
+      // If user clicked Save while custom cover was still converting/uploading, wait for it!
+      if (pendingCoverPromise) await pendingCoverPromise;
 
-    await window.PaperAPI.saveJournal(j);
-    await bookView.updateJournalCover(j.id, j);
-    $('headerTitle').textContent = j.title;
-    $('journalModal').hidden = true;
-    toast('Saved');
+      j.title = $('jmTitle').value.trim() || 'Journal';
+      j.date = $('jmDate').value;
+      j.desc = $('jmDesc').value.trim();
+      j.coverColor = $('jmCoverCol').value;
+      j.spineColor = $('jmSpineCol').value;
+      j.bgShelf = $('jmBgShelf').value;
+      j.bgOpen = $('jmBgOpen').value;
+      j.updatedAt = Date.now();
+
+      const sel = $('jmPresetCover').value;
+      if (sel === 'solid') j.coverImage = null;
+      else if (sel === 'custom') {
+        if (pendingCustomCoverUrl) j.coverImage = pendingCustomCoverUrl;
+      } else {
+        j.coverImage = sel;
+      }
+
+      await window.PaperAPI.saveJournal(j);
+      await bookView.updateJournalCover(j.id, j);
+      $('headerTitle').textContent = j.title;
+      $('journalModal').hidden = true;
+      toast('Saved');
+    } catch (err) {
+      toast('Save failed: ' + err.message);
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Changes';
+    }
   }
 
   function openPhotoImporter() {
@@ -507,18 +547,30 @@
     $('btnAdd').onclick = () => (bookView.mode === 'open' ? addNewPage() : addNewJournal());
 
     $('jmPresetCover').onchange = (e) => { $('jmCustomPhotoRow').hidden = e.target.value !== 'custom'; };
-    $('jmCoverFile').onchange = async (e) => {
+    $('jmCoverFile').onchange = (e) => {
       const f = e.target.files[0];
       if (!f) return;
+      $('jmPresetCover').value = 'custom';
+      $('jmCoverPreviewRow').hidden = false;
       $('jmCoverStat').textContent = 'Converting to WebP & uploading…';
-      try {
-        const res = await window.WebPConverter.convert(f, { quality: 0.9, maxSide: 1200, sharpen: true });
-        const up = await window.PaperAPI.uploadMedia(res.blob, 'covers');
-        pendingCustomCoverUrl = up.url;
-        $('jmCoverStat').textContent = `${window.WebPConverter.formatBytes(res.origSize)} → ${window.WebPConverter.formatBytes(res.newSize)} WebP (${up.storedIn === 'r2' ? 'Cloudflare R2' : 'Local'})`;
-      } catch (err) {
-        $('jmCoverStat').textContent = err.message;
-      }
+      $('jmSave').disabled = true;
+      $('jmSave').textContent = 'Uploading cover…';
+
+      pendingCoverPromise = (async () => {
+        try {
+          const res = await window.WebPConverter.convert(f, { quality: 0.9, maxSide: 1200, sharpen: true });
+          $('jmCoverPreviewImg').src = res.dataUrl;
+          const up = await window.PaperAPI.uploadMedia(res.blob, 'covers');
+          pendingCustomCoverUrl = up.url;
+          $('jmCoverStat').textContent = `Ready: ${window.WebPConverter.formatBytes(res.origSize)} → ${window.WebPConverter.formatBytes(res.newSize)} WebP (${up.storedIn === 'r2' ? 'R2' : 'Local'})`;
+        } catch (err) {
+          $('jmCoverStat').textContent = 'Error: ' + err.message;
+        } finally {
+          $('jmSave').disabled = false;
+          $('jmSave').textContent = 'Save Changes';
+          pendingCoverPromise = null;
+        }
+      })();
       e.target.value = '';
     };
     $('jmSave').onclick = saveJournalSettings;

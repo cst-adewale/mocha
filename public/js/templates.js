@@ -92,9 +92,14 @@ window.PaperTemplates = (() => {
     if (imgCache.has(src)) return imgCache.get(src);
     const p = new Promise((resolve) => {
       const im = new Image();
-      im.crossOrigin = 'anonymous';
+      // Only set crossOrigin for external http(s) URLs; same-origin /api/media/* MUST send session cookies!
+      const isCrossOrigin = /^https?:\/\//i.test(src) && !src.startsWith(location.origin);
+      if (isCrossOrigin) im.crossOrigin = 'anonymous';
       im.onload = () => resolve(im);
-      im.onerror = () => resolve(null);
+      im.onerror = () => {
+        imgCache.delete(src); // Never cache failed loads
+        resolve(null);
+      };
       im.src = src;
     });
     imgCache.set(src, p);

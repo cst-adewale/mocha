@@ -1,14 +1,14 @@
-/* Mocha — GPU Moleskine Carousel + Seamless Rigid Thick Pages (Zero Bend, Zero Center Spine Gap) */
+/* Mocha — Watertight GPU Moleskine Carousel + Rigid Thick Pages (Zero Bend, Zero Side or Spine Gaps) */
 window.Paper3D = (() => {
   const BOOK_W = 1.24;
   const BOOK_H = 1.72;
   const CORNER_R = 0.105;
   const LEAF_W = 1.22;
   const LEAF_H = 1.66;
-  const LEAF_THICK = 0.018;   // Crisp visible cardstock thickness
-  const COVER_THICK = 0.026;  // Hardcover board thickness
-  const SPINE_OVERLAP = 0.01; // Seals any sub-pixel seam down the center spine
-  const V_ANGLE = 0.165;      // Concave open-book V-valley (~9.5 deg)
+  const LEAF_R = 0.098;
+  const LEAF_THICK = 0.018;  // Solid cardstock thickness
+  const COVER_THICK = 0.024; // Hardcover thickness
+  const V_ANGLE = 0.165;     // Concave V-valley (~9.5 deg)
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -53,71 +53,33 @@ window.Paper3D = (() => {
     return s;
   }
 
-  // Rigid flat thick cardstock leaf anchored flush on the center spine (z = 0 at front face, -thick behind)
-  // Slight SPINE_OVERLAP past x = 0 guarantees zero hairline gap when opening or resting!
-  function createRigidThickLeaf(w, h, thick) {
-    const totalW = w + SPINE_OVERLAP;
-    const frontGeo = new THREE.PlaneGeometry(totalW, h, 1, 1);
-    frontGeo.translate(w / 2 - SPINE_OVERLAP / 2, 0, 0);
+  // Watertight thick cardstock leaf: Front cap, Extruded solid core, and Back cap all built from the
+  // EXACT SAME rounded Shape vertices -> zero gaps on left, right, top, bottom, or center spine!
+  function createWatertightLeafGeos(w, h, r, thick) {
+    const shape = createBookShape(w, h, r);
+    const coreGeo = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 14 });
+    coreGeo.translate(0, -h / 2, -thick);
 
-    const backGeo = new THREE.PlaneGeometry(totalW, h, 1, 1);
-    backGeo.translate(w / 2 - SPINE_OVERLAP / 2, 0, -thick);
+    const frontGeo = new THREE.ShapeGeometry(shape, 14);
+    frontGeo.translate(0, -h / 2, 0.0006);
 
-    // Rounded outer perimeter rim (bottom -> outer rounded right edge -> top; omits center spine seam!)
-    const r = w * 0.082;
-    const pts = [[0, -h / 2], [w - r, -h / 2]];
-    for (let i = 1; i <= 8; i++) {
-      const a = -Math.PI / 2 + (i / 8) * (Math.PI / 2);
-      pts.push([w - r + Math.cos(a) * r, -h / 2 + r + Math.sin(a) * r]);
-    }
-    pts.push([w, h / 2 - r]);
-    for (let i = 1; i <= 8; i++) {
-      const a = (i / 8) * (Math.PI / 2);
-      pts.push([w - r + Math.cos(a) * r, h / 2 - r + Math.sin(a) * r]);
-    }
-    pts.push([0, h / 2]);
+    const backGeo = new THREE.ShapeGeometry(shape, 14);
+    backGeo.translate(0, -h / 2, -thick - 0.0006);
 
-    const posArr = [];
-    const idxArr = [];
-    for (let i = 0; i < pts.length; i++) {
-      const [px, py] = pts[i];
-      posArr.push(px, py, 0, px, py, -thick);
-      if (i < pts.length - 1) {
-        const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-        idxArr.push(a, c, b, c, d, b);
-      }
-    }
-    const rimGeo = new THREE.BufferGeometry();
-    rimGeo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
-    rimGeo.setIndex(idxArr);
-    rimGeo.computeVertexNormals();
-
-    return { frontGeo, backGeo, rimGeo };
+    return { coreGeo, frontGeo, backGeo };
   }
 
+  // Full-bleed half-page texture mapped cleanly to ShapeGeometry UVs (0..LEAF_W, 0..LEAF_H)
   function makeHalfPageTexture(spreadCanvas, side, maxAniso) {
     const sw = Math.floor(spreadCanvas.width / 2);
     const sh = spreadCanvas.height;
-    const r = Math.round(sw * 0.082);
     const c = document.createElement('canvas');
     c.width = sw; c.height = sh;
     const ctx = c.getContext('2d');
 
-    ctx.save();
-    ctx.beginPath();
-    if (side === 0) {
-      ctx.moveTo(0, 0); ctx.lineTo(sw - r, 0); ctx.quadraticCurveTo(sw, 0, sw, r);
-      ctx.lineTo(sw, sh - r); ctx.quadraticCurveTo(sw, sh, sw - r, sh); ctx.lineTo(0, sh);
-    } else {
-      ctx.moveTo(sw, 0); ctx.lineTo(r, 0); ctx.quadraticCurveTo(0, 0, 0, r);
-      ctx.lineTo(0, sh - r); ctx.quadraticCurveTo(0, sh, r, sh); ctx.lineTo(sw, sh);
-    }
-    ctx.closePath();
-    ctx.clip();
-
     ctx.drawImage(spreadCanvas, side === 1 ? 0 : sw, 0, sw, sh, 0, 0, sw, sh);
 
-    // Subtle continuous center valley crease shadow (no white stroke on the spine edge!)
+    // Subtle continuous center valley crease shadow
     const gx0 = side === 1 ? sw : 0;
     const gx1 = side === 1 ? sw * 0.85 : sw * 0.15;
     const grad = ctx.createLinearGradient(gx0, 0, gx1, 0);
@@ -127,24 +89,19 @@ window.Paper3D = (() => {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, sw, sh);
 
-    // Stroke ONLY the outer top, rounded side, and bottom edges (leaves center spine seamless!)
-    ctx.beginPath();
-    if (side === 0) {
-      ctx.moveTo(0, 0); ctx.lineTo(sw - r, 0); ctx.quadraticCurveTo(sw, 0, sw, r);
-      ctx.lineTo(sw, sh - r); ctx.quadraticCurveTo(sw, sh, sw - r, sh); ctx.lineTo(0, sh);
-    } else {
-      ctx.moveTo(sw, 0); ctx.lineTo(r, 0); ctx.quadraticCurveTo(0, 0, 0, r);
-      ctx.lineTo(0, sh - r); ctx.quadraticCurveTo(0, sh, r, sh); ctx.lineTo(sw, sh);
-    }
-    ctx.strokeStyle = 'rgba(244, 240, 232, 0.95)';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.restore();
-
     const tex = new THREE.CanvasTexture(c);
     tex.anisotropy = maxAniso;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
+    // ShapeGeometry UVs are in shape coordinates x in [0, LEAF_W], y in [0, LEAF_H]
+    if (side === 0) {
+      tex.repeat.set(1 / LEAF_W, 1 / LEAF_H);
+      tex.offset.set(0, 0);
+    } else {
+      // BackSide mirrors X horizontally
+      tex.repeat.set(-1 / LEAF_W, 1 / LEAF_H);
+      tex.offset.set(1, 0);
+    }
     return tex;
   }
 
@@ -239,7 +196,6 @@ window.Paper3D = (() => {
       const tanH = Math.tan(this.camera.fov * Math.PI / 360) * 2;
       const isMobilePortrait = w < 640 && h > w;
       this.dCarousel = Math.max((isMobilePortrait ? 3.5 : 3.35) / tanH, (isMobilePortrait ? 1.85 : 2.05) / (tanH * this.camera.aspect));
-      // Keep open spread as large & edge-to-edge as possible on mobile portrait (no tiny zoom-out!)
       this.dOpen = Math.max(2.9 / tanH, (isMobilePortrait ? 2.52 : 3.45) / (tanH * this.camera.aspect));
       this.camera.updateProjectionMatrix();
     }
@@ -345,33 +301,36 @@ window.Paper3D = (() => {
       }
       if (!canvases.length) canvases.push(this.emptyHintCanvas);
 
-      // 1. Front Cover Leaf (Rigid, flush at spine x = 0, z = 0 on back side -> zero center gap!)
+      // 1. Watertight Front Cover + Spread-0 Left Page (exact same rounded shape -> zero side gap!)
+      const leafGeos0 = createWatertightLeafGeos(LEAF_W, LEAF_H, LEAF_R, LEAF_THICK);
+      // Shift by +LEAF_THICK so its back face (Spread-0 Left) sits flush on z = 0!
+      const left0Holder = new THREE.Group();
+      left0Holder.position.z = LEAF_THICK;
+
       const coverShape = createBookShape(BOOK_W, BOOK_H, CORNER_R);
       const coverFaceGeo = new THREE.ShapeGeometry(coverShape, 14);
       coverFaceGeo.translate(0, -BOOK_H / 2, LEAF_THICK + 0.002);
       const coverFrontMat = new THREE.MeshBasicMaterial({ map: entry.coverTex, side: THREE.FrontSide, transparent: true, opacity: 1 });
       const coverFrontMesh = new THREE.Mesh(coverFaceGeo, coverFrontMat);
 
-      // Spread-0 Left Page sits right at z = 0 (back side faces viewer when rotated -PI + V_ANGLE)
-      const left0Parts = createRigidThickLeaf(LEAF_W, LEAF_H, LEAF_THICK);
-      // Shift left0Parts by +LEAF_THICK so its back face (the visible Spread-0 Left side!) sits exactly at z = 0!
-      const left0Group = new THREE.Group();
-      left0Group.position.z = LEAF_THICK;
       const coverBackTex = makeHalfPageTexture(canvases[0], 1, this.maxAniso);
-      coverBackTex.repeat.x = -1; coverBackTex.offset.x = 1;
-      const left0BackMat = new THREE.MeshBasicMaterial({ map: coverBackTex, transparent: true, alphaTest: 0.2, side: THREE.BackSide });
-      const left0RimMat = new THREE.MeshBasicMaterial({ color: 0xede7db, side: THREE.DoubleSide });
-      left0Group.add(new THREE.Mesh(left0Parts.backGeo, left0BackMat), new THREE.Mesh(left0Parts.rimGeo, left0RimMat));
+      const left0BackMat = new THREE.MeshBasicMaterial({ map: coverBackTex, side: THREE.BackSide });
+      const left0CoreMat = new THREE.MeshBasicMaterial({ color: 0xf1ece2 });
+
+      left0Holder.add(
+        new THREE.Mesh(leafGeos0.coreGeo, left0CoreMat),
+        new THREE.Mesh(leafGeos0.backGeo, left0BackMat)
+      );
 
       this.frontCoverLeaf = new THREE.Group();
-      this.frontCoverLeaf.add(coverFrontMesh, left0Group);
+      this.frontCoverLeaf.add(coverFrontMesh, left0Holder);
       this.frontCoverLeaf.userData = {
-        geometries: [coverFaceGeo, left0Parts.frontGeo, left0Parts.backGeo, left0Parts.rimGeo],
-        coverFrontMesh, coverFrontMat, insideMat: left0BackMat, rimMat: left0RimMat, backTex: coverBackTex
+        geometries: [coverFaceGeo, leafGeos0.coreGeo, leafGeos0.frontGeo, leafGeos0.backGeo],
+        coverFrontMesh, coverFrontMat, insideMat: left0BackMat, coreMat: left0CoreMat, backTex: coverBackTex
       };
       this.openGroup.add(this.frontCoverLeaf);
 
-      // 2. Back Hardcover (visible only during opening, fades away cleanly once open)
+      // 2. Back Hardcover (only visible while closed/opening, fades cleanly away once open)
       const backBoardGeo = new THREE.ExtrudeGeometry(coverShape, { depth: COVER_THICK, bevelEnabled: false, curveSegments: 14 });
       backBoardGeo.translate(0, -BOOK_H / 2, -COVER_THICK);
       const backMats = [
@@ -381,24 +340,23 @@ window.Paper3D = (() => {
       this.backCoverBoard = new THREE.Mesh(backBoardGeo, backMats);
       this.openGroup.add(this.backCoverBoard);
 
-      // 3. Rigid Thick Cardstock Spread Leaves (zero bend!)
+      // 3. Watertight Solid Thick Cardstock Spread Leaves (zero bend, zero side/spine gaps!)
       for (let k = 0; k < canvases.length; k++) {
-        const parts = createRigidThickLeaf(LEAF_W, LEAF_H, LEAF_THICK);
+        const geos = createWatertightLeafGeos(LEAF_W, LEAF_H, LEAF_R, LEAF_THICK);
         const frontTex = makeHalfPageTexture(canvases[k], 0, this.maxAniso);
         const backTex = makeHalfPageTexture(canvases[k + 1] || this.blankSpreadCanvas, 1, this.maxAniso);
-        backTex.repeat.x = -1; backTex.offset.x = 1;
 
-        const frontMat = new THREE.MeshBasicMaterial({ map: frontTex, transparent: true, alphaTest: 0.2, side: THREE.FrontSide });
-        const backMat = new THREE.MeshBasicMaterial({ map: backTex, transparent: true, alphaTest: 0.2, side: THREE.BackSide });
-        const rimMat = new THREE.MeshBasicMaterial({ color: 0xede7db, side: THREE.DoubleSide });
+        const coreMat = new THREE.MeshBasicMaterial({ color: 0xf1ece2 });
+        const frontMat = new THREE.MeshBasicMaterial({ map: frontTex, side: THREE.FrontSide });
+        const backMat = new THREE.MeshBasicMaterial({ map: backTex, side: THREE.BackSide });
 
         const leafGroup = new THREE.Group();
         leafGroup.add(
-          new THREE.Mesh(parts.frontGeo, frontMat),
-          new THREE.Mesh(parts.backGeo, backMat),
-          new THREE.Mesh(parts.rimGeo, rimMat)
+          new THREE.Mesh(geos.coreGeo, coreMat),
+          new THREE.Mesh(geos.frontGeo, frontMat),
+          new THREE.Mesh(geos.backGeo, backMat)
         );
-        leafGroup.userData = { parts, frontMat, backMat, rimMat, frontTex, backTex };
+        leafGroup.userData = { geos, coreMat, frontMat, backMat, frontTex, backTex };
         this.openGroup.add(leafGroup);
         this.openLeaves.push(leafGroup);
       }
@@ -420,9 +378,9 @@ window.Paper3D = (() => {
       }
       this.openLeaves.forEach((leaf) => {
         this.openGroup.remove(leaf);
-        leaf.userData.parts.frontGeo.dispose();
-        leaf.userData.parts.backGeo.dispose();
-        leaf.userData.parts.rimGeo.dispose();
+        leaf.userData.geos.coreGeo.dispose();
+        leaf.userData.geos.frontGeo.dispose();
+        leaf.userData.geos.backGeo.dispose();
         leaf.userData.frontTex?.dispose();
         leaf.userData.backTex?.dispose();
       });
@@ -461,7 +419,6 @@ window.Paper3D = (() => {
       return clamp(Math.round(this.pageTarget), 0, Math.max(0, this.pageCount - 1));
     }
 
-    // Rigid flat hinge opening + zero center spine gap + stepped thick fanned pages
     _layoutOpenBook(cur, openE) {
       const n = this.openLeaves.length;
       if (!this.frontCoverLeaf || n === 0) return;
@@ -477,23 +434,22 @@ window.Paper3D = (() => {
       // 1. Front Cover Leaf opens rigidly around x = 0, z = 0 (zero center gap!)
       const coverAngle = leftRest * openE;
       const leftBehindCover = clamp(cur, 0, maxFan);
-      const coverClearanceZ = 0.006 * Math.max(0, 1 - openE * 2.2);
       this.frontCoverLeaf.rotation.y = coverAngle;
       this.frontCoverLeaf.position.set(
         -leftBehindCover * fanStepX * openE,
         0,
-        -leftBehindCover * stackStepZ * openE + coverClearanceZ
+        -leftBehindCover * stackStepZ * openE
       );
 
-      const coverAlpha = clamp(1 - (openE - 0.55) / 0.35, 0, 1);
+      const coverAlpha = clamp(1 - (openE - 0.50) / 0.30, 0, 1);
       this.frontCoverLeaf.userData.coverFrontMesh.visible = coverAlpha > 0.01;
       this.frontCoverLeaf.userData.coverFrontMat.opacity = coverAlpha;
 
       const left0Shade = 1 - Math.min(leftBehindCover, 6) * 0.042;
       this.frontCoverLeaf.userData.insideMat.color.setScalar(left0Shade);
-      this.frontCoverLeaf.userData.rimMat.color.setHex(0xede7db).multiplyScalar(left0Shade);
+      this.frontCoverLeaf.userData.coreMat.color.setHex(0xf1ece2).multiplyScalar(left0Shade);
 
-      // 2. Rigid Thick Spread Leaves (zero bending!)
+      // 2. Watertight Thick Rigid Spread Leaves
       let maxRightDist = 0;
       for (let i = 0; i < n; i++) {
         const leaf = this.openLeaves[i];
@@ -505,35 +461,32 @@ window.Paper3D = (() => {
           const distL = Math.min(Math.max(0, (cur - 1) - i), maxFan);
           const settle = clamp(cur - i, 0, 1);
           fanX = -distL * fanStepX * settle * openE;
-          // Active turned leaf (distL === 0) sits flush at z = 0 with right page -> ZERO gap!
           fanZ = -distL * stackStepZ * settle * openE;
           shade = 1 - Math.min(distL, 6) * 0.042;
         } else {
           const distR = Math.min(Math.max(0, i - cur), maxFan);
           maxRightDist = Math.max(maxRightDist, distR);
           fanX = distR * fanStepX * openE;
-          const closedZ = -distR * (LEAF_THICK + 0.003);
+          const closedZ = -distR * (LEAF_THICK + 0.002);
           const openZ = -distR * stackStepZ;
           fanZ = closedZ + (openZ - closedZ) * openE;
           shade = 1 - Math.min(distR, 6) * 0.042;
         }
 
-        // Tiny Z lift ONLY while mid-swing so rigid page never z-fights neighbors, lands at exact z = 0
-        const liftZ = 0.012 * Math.sin(Math.PI * smoothT);
+        const liftZ = 0.01 * Math.sin(Math.PI * smoothT);
         leaf.position.set(fanX, 0, fanZ + liftZ);
         leaf.rotation.y = rightRest + (leftRest - rightRest) * smoothT;
 
         leaf.userData.frontMat.color.setScalar(shade);
         leaf.userData.backMat.color.setScalar(shade);
-        leaf.userData.rimMat.color.setHex(0xede7db).multiplyScalar(shade);
+        leaf.userData.coreMat.color.setHex(0xf1ece2).multiplyScalar(shade);
         leaf.visible = !(i < cur - maxFan - 1.5 || i > cur + maxFan + 1.5);
       }
 
-      // 3. Back Hardcover fades cleanly away once open
       if (this.backCoverBoard) {
         this.backCoverBoard.visible = coverAlpha > 0.01;
         this.backCoverBoard.material.forEach((m) => { m.opacity = coverAlpha; });
-        const backClosedZ = -(maxRightDist * (LEAF_THICK + 0.003) + LEAF_THICK);
+        const backClosedZ = -(maxRightDist * (LEAF_THICK + 0.002) + LEAF_THICK);
         const backOpenZ = -(maxRightDist * stackStepZ + LEAF_THICK);
         this.backCoverBoard.position.set(maxRightDist * fanStepX * openE, 0, backClosedZ + (backOpenZ - backClosedZ) * openE);
         this.backCoverBoard.rotation.y = rightRest;
@@ -700,7 +653,7 @@ window.Paper3D = (() => {
       if (this.mode === 'open') {
         const pageMeshes = [];
         if (this.frontCoverLeaf) pageMeshes.push(...this.frontCoverLeaf.children);
-        this.openLeaves.forEach((l) => { if (l.visible) pageMeshes.push(l.children[0], l.children[1]); });
+        this.openLeaves.forEach((l) => { if (l.visible) pageMeshes.push(l.children[1], l.children[2]); });
         const hitOpen = this.raycaster.intersectObjects(pageMeshes, true);
         if (!hitOpen.length && this.openAnim > 0.9) {
           this.cb.onRequestCloseJournal?.();

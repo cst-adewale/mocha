@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mocha-pwa-v6';
+const CACHE_NAME = 'mocha-pwa-v7';
 const SHELL = [
   './',
   './index.html',
@@ -34,19 +34,38 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
 
-  // Never cache dynamic Neon DB API queries; DO cache immutable R2 media URLs
-  if (url.pathname.startsWith('/api/') && !url.pathname.startsWith('/api/media/')) {
+  // Never intercept /api/* requests (auth cookies, Neon DB, private R2 media must hit network directly)
+  if (url.pathname.startsWith('/api/')) return;
+
+  // Network-first for HTML/JS/CSS/manifest so every deployment updates immediately (cache fallback offline)
+  const isCode =
+    e.request.mode === 'navigate' ||
+    /\.(html|js|css|webmanifest)$/i.test(url.pathname) ||
+    url.pathname === '/';
+
+  if (isCode) {
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          if (res && res.ok) {
+            caches.open(CACHE_NAME).then((c) => c.put(e.request, res.clone()));
+          }
+          return res;
+        })
+        .catch(() => caches.match(e.request))
+    );
     return;
   }
 
+  // Static images/fonts: cache-first with background refresh
   e.respondWith(
     caches.match(e.request).then((cached) => {
-      const fetched = fetch(e.request).then((res) => {
-        if (res && res.ok) {
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, res.clone()));
-        }
-        return res;
-      }).catch(() => cached);
+      const fetched = fetch(e.request)
+        .then((res) => {
+          if (res && res.ok) caches.open(CACHE_NAME).then((c) => c.put(e.request, res.clone()));
+          return res;
+        })
+        .catch(() => cached);
       return cached || fetched;
     })
   );
