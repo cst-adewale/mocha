@@ -1,0 +1,524 @@
+/* Paper PWA — App Controller (Neon DB + Cloudflare R2 Storage + Paper Exact Chrome) */
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const uid = (p) => `${p}-${crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : Date.now().toString(36) + Math.random().toString(36).slice(2, 6)}`;
+
+  const ICON_CLOUD_OK = '<svg viewBox="0 0 24 24"><path d="M6.5 17.5h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 8.3 3.8 3.8 0 0 0 6.5 17.5z"/><path d="M9.8 13l1.7 1.7 3.3-3.5"/></svg>';
+  const ICON_CLOUD_OFF = '<svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M9.5 7.4A5.5 5.5 0 0 1 18.3 9.6 4 4 0 0 1 20.5 16"/><path d="M16 17.5H6.5a3.8 3.8 0 0 1-.8-7.5"/></svg>';
+
+  let journals = [];
+  let pagesCache = new Map();
+  let sortMode = 0; // 0: Recent, 1: A-Z, 2: Pages
+  let gridOpen = false;
+  let bookView = null;
+  let editor = null;
+  let editingJournalId = null;
+  let pendingCustomCoverUrl = null;
+  let deferredInstallPrompt = null;
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  async function boot() {
+    registerPWA();
+    const status = await window.PaperAPI.init();
+    updateSyncStatusUI(status);
+
+    let stored = await window.PaperAPI.getAllJournals();
+    if (!stored.length) {
+      await seedDemoData();
+      stored = await window.PaperAPI.getAllJournals();
+    }
+
+    journals = stored;
+    for (const j of journals) {
+      const ps = await window.PaperAPI.getPages(j.id);
+      pagesCache.set(j.id, ps);
+      j.pageCount = ps.length;
+    }
+    applySort();
+
+    bookView = new window.Paper3D.Engine($('stage3d'), {
+      onStateChange: syncChrome,
+      onRequestOpenJournal: (idx) => openJournalByIndex(idx),
+      onRequestCloseJournal: () => closeCurrentJournal(),
+      onTapCoverBadge: (idx) => openJournalSettings(journals[idx]),
+      onTapOpenSpread: (jIdx, pIdx) => openPageInEditor(journals[jIdx], pIdx)
+    });
+
+    editor = new window.PageEditor.Studio({
+      onRequestAddPhoto: () => openPhotoImporter(),
+      onSave: handleEditorSave
+    });
+
+    await bookView.setJournals(journals, journals[0]?.id);
+    wireUI();
+  }
+
+  function updateSyncStatusUI(status) {
+    $('syncIcon').innerHTML = status.cloud ? ICON_CLOUD_OK : ICON_CLOUD_OFF;
+    if (status.cloud && status.storage) {
+      $('syncStatusTitle').textContent = 'Cloud Sync Active';
+      $('syncStatusDesc').textContent = 'Connected to Neon Postgres + Cloudflare R2';
+    } else if (status.storage) {
+      $('syncStatusTitle').textContent = 'Cloudflare R2 Ready · Local DB';
+      $('syncStatusDesc').textContent = 'Add DATABASE_URL to enable Neon Postgres sync';
+    } else {
+      $('syncStatusTitle').textContent = 'Offline Local Mode';
+      $('syncStatusDesc').textContent = 'Deploy on Cloudflare Workers with Neon + R2 for cloud sync';
+    }
+  }
+
+  async function seedDemoData() {
+    const starter = window.PaperTemplates.createStarterData();
+    for (const j of starter.journals) await window.PaperAPI.saveJournal(j);
+    for (const p of starter.pages) await window.PaperAPI.savePage(p);
+  }
+
+  function applySort() {
+    if (sortMode === 0) journals.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    else if (sortMode === 1) journals.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    else journals.sort((a, b) => (b.pageCount || 0) - (a.pageCount || 0));
+  }
+
+  function syncChrome(st) {
+    const isOpen = st.mode === 'open';
+    const j = journals[st.journalIndex];
+    if (!j) return;
+
+    const count = isOpen ? st.pageCount : (j.pageCount || 0);
+    $('headerTitle').textContent = j.title || 'Untitled';
+    $('headerCount').textContent = `${count} ${count === 1 ? 'Page' : 'Pages'}`;
+
+    $('btnLibrary').hidden = isOpen;
+    $('btnSpreadView').hidden = !isOpen;
+    $('btnGridView').hidden = !isOpen;
+    $('btnSort').hidden = isOpen;
+
+    $('btnSpreadView').classList.toggle('ring-active', isOpen && !gridOpen);
+    $('btnGridView').classList.toggle('ring-active', isOpen && gridOpen);
+    $('btnShare').disabled = count === 0;
+  }
+
+  async function openJournalByIndex(idx) {
+    const j = journals[idx];
+    if (!j) return;
+    const pages = pagesCache.get(j.id) || [];
+    gridOpen = false;
+    $('gridOverlay').hidden = true;
+    await bookView.openJournal(idx, pages);
+  }
+
+  function closeCurrentJournal() {
+    gridOpen = false;
+    $('gridOverlay').hidden = true;
+    bookView.closeJournal();
+  }
+
+  async function toggleGrid(show) {
+    if (bookView.mode !== 'open') return;
+    gridOpen = show;
+    $('gridOverlay').hidden = !show;
+    $('btnSpreadView').classList.toggle('ring-active', !gridOpen);
+    $('btnGridView').classList.toggle('ring-active', gridOpen);
+    if (gridOpen) await renderGridView();
+  }
+
+  async function renderGridView() {
+    const j = journals[bookView.getActiveJournalIndex()];
+    if (!j) return;
+    const pages = pagesCache.get(j.id) || [];
+    const grid = $('spreadGrid');
+    grid.innerHTML = '';
+    let dragFrom = -1;
+
+    for (let i = 0; i < pages.length; i++) {
+      const thumb = await window.PaperTemplates.renderSpreadCanvas(pages[i], 512, 352);
+      const card = document.createElement('div');
+      card.className = 'grid-card';
+      card.draggable = true;
+      card.innerHTML = `<img src="${thumb.toDataURL('image/webp', 0.85)}" alt="Page ${i + 1}" /><span class="grid-num">${i + 1}</span>`;
+      card.onclick = () => { toggleGrid(false); bookView.focusPage(i); openPageInEditor(j, i); };
+
+      card.addEventListener('dragstart', () => { dragFrom = i; card.classList.add('dragging'); });
+      card.addEventListener('dragend', () => card.classList.remove('dragging'));
+      card.addEventListener('dragover', (e) => { e.preventDefault(); card.classList.add('drag-over'); });
+      card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+      card.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        card.classList.remove('drag-over');
+        if (dragFrom < 0 || dragFrom === i) return;
+        const [moved] = pages.splice(dragFrom, 1);
+        pages.splice(i, 0, moved);
+        await window.PaperAPI.reorderPages(j.id, pages);
+        await bookView.setOpenPages(pages, i);
+        await renderGridView();
+        toast('Pages reordered');
+      });
+      grid.appendChild(card);
+    }
+
+    const add = document.createElement('button');
+    add.className = 'grid-add';
+    add.innerHTML = '<span style="font-size:26px;line-height:1">＋</span><span>New Page</span>';
+    add.onclick = () => addNewPage();
+    grid.appendChild(add);
+  }
+
+  async function openPageInEditor(journal, pageIdx) {
+    if (!journal) return;
+    let pages = pagesCache.get(journal.id) || [];
+    if (!pages.length) {
+      await addNewPage();
+      pages = pagesCache.get(journal.id) || [];
+      pageIdx = 0;
+    }
+    await editor.open(pages[pageIdx] || pages[0], journal.bgOpen);
+  }
+
+  async function handleEditorSave(savedPage) {
+    const j = journals[bookView.getActiveJournalIndex()];
+    if (!j) return;
+    const pages = pagesCache.get(j.id) || [];
+    const idx = pages.findIndex((p) => p.id === savedPage.id);
+    if (idx >= 0) pages[idx] = savedPage;
+    await window.PaperAPI.savePage(savedPage);
+    j.updatedAt = Date.now();
+    await window.PaperAPI.saveJournal(j);
+    await bookView.setOpenPages(pages, idx >= 0 ? idx : 0);
+    if (gridOpen) await renderGridView();
+    toast('Saved');
+  }
+
+  async function addNewPage() {
+    const j = journals[bookView.getActiveJournalIndex()];
+    if (!j) return;
+    const pages = pagesCache.get(j.id) || [];
+    const p = { id: uid('p'), journalId: j.id, order: pages.length, template: 'cream', meta: {}, items: [], inkDataUrl: null };
+    pages.push(p);
+    pagesCache.set(j.id, pages);
+    j.pageCount = pages.length;
+    j.updatedAt = Date.now();
+    await window.PaperAPI.savePage(p);
+    await window.PaperAPI.saveJournal(j);
+    await bookView.setOpenPages(pages, pages.length - 1);
+    if (gridOpen) await renderGridView();
+    toast('Page added');
+  }
+
+  async function addNewJournal() {
+    const themes = [
+      ['#64B278', '#48995F', '#7E7C9E', '#444B6E'],
+      ['#B5A37B', '#F5B82E', '#817E9C', '#444B6E'],
+      ['#5B8AD4', '#3D69B0', '#7B8AA8', '#3B5682'],
+      ['#E08468', '#BE6246', '#837E9C', '#464B6C']
+    ];
+    const t = themes[journals.length % themes.length];
+    const j = {
+      id: uid('j'),
+      title: 'Journal',
+      date: new Date().toISOString().slice(0, 10),
+      desc: '',
+      coverColor: t[0], spineColor: t[1], coverImage: null, showCoverTitle: false,
+      bgShelf: t[2], bgOpen: t[3],
+      pageCount: 0, createdAt: Date.now(), updatedAt: Date.now()
+    };
+    await window.PaperAPI.saveJournal(j);
+    journals.unshift(j);
+    pagesCache.set(j.id, []);
+    await bookView.setJournals(journals, j.id);
+    openJournalSettings(j, true);
+  }
+
+  function openJournalSettings(journal, isNew = false) {
+    if (!journal) return;
+    editingJournalId = journal.id;
+    pendingCustomCoverUrl = null;
+    $('journalModalTitle').textContent = isNew ? 'New Journal' : 'Journal Details';
+    $('jmTitle').value = journal.title || '';
+    $('jmDate').value = journal.date || new Date().toISOString().slice(0, 10);
+    $('jmDesc').value = journal.desc || '';
+    $('jmCoverCol').value = journal.coverColor || '#64B278';
+    $('jmSpineCol').value = journal.spineColor || '#48995F';
+    $('jmBgShelf').value = journal.bgShelf || '#7E7C9E';
+    $('jmBgOpen').value = journal.bgOpen || '#444B6E';
+    $('jmCoverStat').textContent = '';
+
+    const sel = $('jmPresetCover');
+    if (!journal.coverImage) sel.value = 'solid';
+    else if ([...sel.options].some((o) => o.value === journal.coverImage)) sel.value = journal.coverImage;
+    else sel.value = 'custom';
+    $('jmCustomPhotoRow').hidden = sel.value !== 'custom';
+    $('journalModal').hidden = false;
+  }
+
+  async function saveJournalSettings() {
+    const j = journals.find((x) => x.id === editingJournalId);
+    if (!j) return;
+    j.title = $('jmTitle').value.trim() || 'Journal';
+    j.date = $('jmDate').value;
+    j.desc = $('jmDesc').value.trim();
+    j.coverColor = $('jmCoverCol').value;
+    j.spineColor = $('jmSpineCol').value;
+    j.bgShelf = $('jmBgShelf').value;
+    j.bgOpen = $('jmBgOpen').value;
+    j.updatedAt = Date.now();
+
+    const sel = $('jmPresetCover').value;
+    if (sel === 'solid') j.coverImage = null;
+    else if (sel === 'custom') { if (pendingCustomCoverUrl) j.coverImage = pendingCustomCoverUrl; }
+    else j.coverImage = sel;
+
+    await window.PaperAPI.saveJournal(j);
+    await bookView.updateJournalCover(j.id, j);
+    $('headerTitle').textContent = j.title;
+    $('journalModal').hidden = true;
+    toast('Saved');
+  }
+
+  function openPhotoImporter() {
+    $('convLog').innerHTML = '';
+    $('photoModal').hidden = false;
+  }
+
+  async function processPhotoFiles(files) {
+    const quality = Number($('convQuality').value);
+    const maxSide = Number($('convMaxSide').value);
+    const sharpen = $('convSharpen').checked;
+    const frame = $('convFrame').value;
+
+    for (const file of files) {
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="fname">${esc(file.name)}</span><span class="fstat">Converting to WebP…</span>`;
+      $('convLog').prepend(li);
+      await new Promise((r) => setTimeout(r, 10));
+
+      try {
+        const res = await window.WebPConverter.convert(file, { quality, maxSide, sharpen });
+        li.querySelector('.fstat').textContent = 'Uploading to Cloudflare R2…';
+        const uploaded = await window.PaperAPI.uploadMedia(res.blob, 'photos');
+        const pct = res.origSize > 0 ? Math.round((1 - res.newSize / res.origSize) * 100) : 0;
+        const badge = uploaded.storedIn === 'r2' ? 'R2' : 'Local';
+        li.querySelector('.fstat').innerHTML =
+          `${window.WebPConverter.formatBytes(res.origSize)} → <strong>${window.WebPConverter.formatBytes(res.newSize)}</strong> WebP (${badge}) ${pct > 0 ? `<span class="saved">−${pct}%</span>` : ''}`;
+
+        editor.addPhotoItem({
+          url: uploaded.url,
+          width: res.width,
+          height: res.height,
+          frame,
+          caption: file.name.replace(/\.[^.]+$/, '').slice(0, 32)
+        });
+      } catch (err) {
+        li.querySelector('.fstat').innerHTML = `<span style="color:#c93b3b">${esc(err.message)}</span>`;
+      }
+    }
+  }
+
+  async function handleShare() {
+    const j = journals[bookView.getActiveJournalIndex()];
+    if (!j) return;
+    const pages = pagesCache.get(j.id) || [];
+    if (!pages.length) return;
+
+    if (bookView.mode === 'open') {
+      const pIdx = bookView.getActivePageIndex();
+      const c = await window.PaperTemplates.renderSpreadCanvas(pages[pIdx], 2048, 1408);
+      c.toBlob((blob) => {
+        if (!blob) return;
+        downloadBlob(blob, `${slug(j.title)}-page-${pIdx + 1}.webp`);
+        toast(`Exported Page ${pIdx + 1}`);
+      }, 'image/webp', 0.92);
+    } else {
+      const imgs = [];
+      for (const p of pages) {
+        const c = await window.PaperTemplates.renderSpreadCanvas(p, 1536, 1056);
+        imgs.push(c.toDataURL('image/webp', 0.9));
+      }
+      const w = window.open('', '_blank');
+      if (!w) { toast('Allow popups to export PDF'); return; }
+      w.document.write(`<!doctype html><html><head><title>${esc(j.title)}</title><style>body{margin:0}img{width:100%;display:block;page-break-after:always}@page{size:landscape;margin:0}</style></head><body>${imgs.map((s) => `<img src="${s}"/>`).join('')}<script>onload=()=>print()<\/script></body></html>`);
+      w.document.close();
+    }
+  }
+
+  async function handleDelete() {
+    const jIdx = bookView.getActiveJournalIndex();
+    const j = journals[jIdx];
+    if (!j) return;
+
+    if (bookView.mode === 'open') {
+      const pages = pagesCache.get(j.id) || [];
+      if (!pages.length) return;
+      const pIdx = bookView.getActivePageIndex();
+      if (!confirm(`Delete page ${pIdx + 1}?`)) return;
+      const [removed] = pages.splice(pIdx, 1);
+      await window.PaperAPI.deletePage(removed.id);
+      j.pageCount = pages.length;
+      await window.PaperAPI.saveJournal(j);
+      await bookView.setOpenPages(pages, Math.min(pIdx, Math.max(0, pages.length - 1)));
+      if (gridOpen) await renderGridView();
+      toast('Page deleted');
+    } else {
+      if (journals.length <= 1) { toast('Keep at least one journal'); return; }
+      if (!confirm(`Delete "${j.title}" and all its pages?`)) return;
+      await window.PaperAPI.deleteJournal(j.id);
+      journals.splice(jIdx, 1);
+      pagesCache.delete(j.id);
+      await bookView.setJournals(journals, journals[Math.min(jIdx, journals.length - 1)]?.id);
+      toast('Journal deleted');
+    }
+  }
+
+  function wireUI() {
+    $('btnLibrary').onclick = () => bookView.focusJournal(0);
+    $('btnSpreadView').onclick = () => {
+      if (gridOpen) toggleGrid(false);
+      else closeCurrentJournal();
+    };
+    $('btnGridView').onclick = () => toggleGrid(!gridOpen);
+
+    $('btnSort').onclick = async () => {
+      sortMode = (sortMode + 1) % 3;
+      const curId = journals[bookView.getActiveJournalIndex()]?.id;
+      applySort();
+      await bookView.setJournals(journals, curId);
+      toast(['Recent', 'Title A–Z', 'Page Count'][sortMode]);
+    };
+
+    $('btnSearch').onclick = () => {
+      $('searchInput').value = '';
+      renderSearch('');
+      $('searchModal').hidden = false;
+      setTimeout(() => $('searchInput').focus(), 40);
+    };
+    $('searchInput').oninput = (e) => renderSearch(e.target.value);
+    $('btnMenu').onclick = () => { $('menuModal').hidden = false; };
+    $('headerTitle').onclick = () => openJournalSettings(journals[bookView.getActiveJournalIndex()]);
+
+    $('btnMore').onclick = () => openJournalSettings(journals[bookView.getActiveJournalIndex()]);
+    $('btnShare').onclick = handleShare;
+    $('btnDelete').onclick = handleDelete;
+    $('btnAdd').onclick = () => (bookView.mode === 'open' ? addNewPage() : addNewJournal());
+
+    $('jmPresetCover').onchange = (e) => { $('jmCustomPhotoRow').hidden = e.target.value !== 'custom'; };
+    $('jmCoverFile').onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      $('jmCoverStat').textContent = 'Converting to WebP & uploading…';
+      try {
+        const res = await window.WebPConverter.convert(f, { quality: 0.9, maxSide: 1200, sharpen: true });
+        const up = await window.PaperAPI.uploadMedia(res.blob, 'covers');
+        pendingCustomCoverUrl = up.url;
+        $('jmCoverStat').textContent = `${window.WebPConverter.formatBytes(res.origSize)} → ${window.WebPConverter.formatBytes(res.newSize)} WebP (${up.storedIn === 'r2' ? 'Cloudflare R2' : 'Local'})`;
+      } catch (err) {
+        $('jmCoverStat').textContent = err.message;
+      }
+      e.target.value = '';
+    };
+    $('jmSave').onclick = saveJournalSettings;
+
+    $('convQuality').oninput = (e) => { $('convQVal').textContent = Math.round(e.target.value * 100) + '%'; };
+    $('photoFileInput').onchange = (e) => { if (e.target.files.length) processPhotoFiles([...e.target.files]); e.target.value = ''; };
+    const dz = $('photoDropzone');
+    ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('over'); }));
+    dz.addEventListener('drop', (e) => { if (e.dataTransfer.files.length) processPhotoFiles([...e.dataTransfer.files]); });
+    document.addEventListener('paste', (e) => {
+      if ($('photoModal').hidden && $('editorOverlay').hidden) return;
+      const files = [...(e.clipboardData?.items || [])].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).filter(Boolean);
+      if (files.length) processPhotoFiles(files);
+    });
+
+    $('menuExportBackup').onclick = async () => {
+      const json = await window.PaperAPI.exportBackup();
+      downloadBlob(new Blob([json], { type: 'application/json' }), `paper-backup-${new Date().toISOString().slice(0, 10)}.json`);
+      toast('Backup exported');
+    };
+    $('menuImportFile').onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        const res = await window.PaperAPI.importBackup(await f.text());
+        toast(`Imported ${res.journals} journals`);
+        setTimeout(() => location.reload(), 500);
+      } catch (err) {
+        toast('Import failed: ' + err.message);
+      }
+      e.target.value = '';
+    };
+    $('menuInstall').onclick = async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      $('menuInstall').hidden = true;
+    };
+
+    document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => { $(b.dataset.close).hidden = true; }; });
+    document.querySelectorAll('.modal-backdrop').forEach((bd) => {
+      bd.addEventListener('click', (e) => { if (e.target === bd) bd.hidden = true; });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (!$('editorOverlay').hidden || document.querySelector('.modal-backdrop:not([hidden])')) return;
+      if (e.key === 'ArrowRight') bookView.step(1);
+      else if (e.key === 'ArrowLeft') bookView.step(-1);
+      else if (e.key === 'Enter' && bookView.mode === 'carousel') openJournalByIndex(bookView.getActiveJournalIndex());
+      else if (e.key === 'Escape' && bookView.mode === 'open') closeCurrentJournal();
+    });
+  }
+
+  function renderSearch(q) {
+    const term = q.trim().toLowerCase();
+    const box = $('searchResults');
+    box.innerHTML = '';
+    const hits = journals.filter((j) =>
+      !term || (j.title || '').toLowerCase().includes(term) || (j.desc || '').toLowerCase().includes(term) || (j.date || '').includes(term)
+    );
+    if (!hits.length) {
+      box.innerHTML = '<div style="padding:14px;color:#6c7082;text-align:center">No matching journals</div>';
+      return;
+    }
+    hits.forEach((j) => {
+      const idx = journals.indexOf(j);
+      const row = document.createElement('button');
+      row.className = 'search-item';
+      row.innerHTML = `<div><strong>${esc(j.title)}</strong><span>${esc(j.date || '')}${j.desc ? ' · ' + esc(j.desc.slice(0, 44)) : ''}</span></div><span>${j.pageCount || 0} p</span>`;
+      row.onclick = () => {
+        $('searchModal').hidden = true;
+        if (bookView.mode === 'open') closeCurrentJournal();
+        bookView.focusJournal(idx);
+      };
+      box.appendChild(row);
+    });
+  }
+
+  function registerPWA() {
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      $('menuInstall').hidden = false;
+    });
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  function slug(s) { return (s || 'paper').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'paper'; }
+  function esc(s = '') { return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+  window.addEventListener('DOMContentLoaded', boot);
+})();

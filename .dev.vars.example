@@ -1,0 +1,3 @@
+# Copy this file to .dev.vars (never commit .dev.vars!)
+# Paste your Neon Postgres connection string from https://console.neon.tech
+DATABASE_URL="postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require"

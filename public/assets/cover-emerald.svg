@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1000" width="720" height="1000">
+  <rect width="720" height="1000" fill="#64B278"/>
+  <g transform="translate(40,0)">
+    <!-- Subtle editorial organic gouache shapes inspired by Paper Demo -->
+    <ellipse cx="475" cy="495" rx="68" ry="62" fill="#4E6673" opacity="0.92"/>
+    <path d="M235 420 C165 425 140 505 188 552 C230 595 305 568 308 505 C311 445 278 416 235 420 Z" fill="#2E3B46" opacity="0.94"/>
+    <rect x="290" y="210" width="96" height="238" rx="48" transform="rotate(-24 338 329)" fill="#DE9E48"/>
+    <path d="M245 552 L318 640 L214 654 Z" fill="#B55233"/>
+    <rect x="342" y="534" width="128" height="148" rx="22" transform="rotate(-10 406 608)" fill="#D2924E"/>
+    <path d="M294 612 C264 624 256 668 282 690 C310 712 356 694 358 656 C360 622 326 600 294 612 Z" fill="#9BB5B0"/>
+    <rect x="285" y="742" width="176" height="36" rx="18" transform="rotate(-48 373 760)" fill="#A9482B"/>
+    <!-- Signature thin dark ink lines -->
+    <line x1="398" y1="286" x2="482" y2="254" stroke="#181A1F" stroke-width="6" stroke-linecap="round"/>
+    <line x1="382" y1="538" x2="486" y2="672" stroke="#181A1F" stroke-width="6" stroke-linecap="round"/>
+    <line x1="210" y1="716" x2="365" y2="788" stroke="#181A1F" stroke-width="6" stroke-linecap="round"/>
+  </g>
+</svg>

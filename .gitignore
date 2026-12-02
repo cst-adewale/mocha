@@ -1,0 +1,14 @@
+node_modules/
+.wrangler/
+.dev.vars
+.env
+.DS_Store
+
+# Reference images, videos, and prototype files in workspace root (keeps public/assets/* tracked)
+/*.jpg
+/*.jpeg
+/*.png
+/*.webp
+/*.mp4
+/Paper Shelf (3).html
+/ref/

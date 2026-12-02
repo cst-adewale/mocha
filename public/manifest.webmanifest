@@ -1,0 +1,18 @@
+{
+  "name": "Paper",
+  "short_name": "Paper",
+  "description": "Sketchbooks, digital scrapbooks, and visual journals.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#7E7C9E",
+  "theme_color": "#7E7C9E",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
