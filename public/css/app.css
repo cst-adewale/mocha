@@ -98,6 +98,38 @@ html, body {
 }
 .glass-btn[hidden] { display: none; }
 
+/* Top-Center Install PWA Pill */
+.install-pill {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--white);
+  font: 600 13px/1 var(--font-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  transition: transform 0.16s cubic-bezier(.2,.8,.2,1), background 0.2s;
+}
+.install-pill:hover { background: rgba(255, 255, 255, 0.24); }
+.install-pill:active { transform: translateX(-50%) scale(0.94); }
+.install-pill[hidden] { display: none; }
+.install-pill svg {
+  width: 15px; height: 15px;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.install-steps { font-size: 13.5px; line-height: 1.5; color: #434759; }
+.install-steps ol { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.install-steps strong { color: var(--ink-ui); }
+
 .sort-123 {
   font-size: 11px; font-weight: 700; letter-spacing: -0.4px;
   display: inline-flex; align-items: baseline; line-height: 1;

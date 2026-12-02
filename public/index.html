@@ -36,6 +36,11 @@
       </button>
     </div>
 
+    <button class="install-pill" id="btnInstallTop" title="Install Mocha on your device" aria-label="Install Mocha">
+      <svg viewBox="0 0 24 24"><path d="M12 4v11M8 11.5L12 15.5l4-4M5 18.5h14"/></svg>
+      <span>Install</span>
+    </button>
+
     <div class="bar-group right">
       <button class="glass-btn sort-btn" id="btnSort" title="Sort Journals" aria-label="Sort journals">
         <span class="sort-123"><span>1</span><span>2</span><span>3</span></span>
@@ -417,6 +422,20 @@
       <div class="sheet-footer">
         <button class="sheet-btn ghost" data-close="textModal">Cancel</button>
         <button class="sheet-btn primary" id="textModalSave">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Install Mocha Instructions (fallback for iOS Safari / browsers without native prompt) -->
+  <div class="modal-backdrop" id="installModal" hidden>
+    <div class="sheet-card small">
+      <div class="sheet-header">
+        <h2 style="display:flex;align-items:center;gap:8px"><img src="./assets/icon.svg" alt="" style="width:24px;height:24px;border-radius:6px"/> Install Mocha</h2>
+        <button class="pop-close" data-close="installModal">✕</button>
+      </div>
+      <div class="sheet-body install-steps" id="installStepsBody"></div>
+      <div class="sheet-footer">
+        <button class="sheet-btn primary" data-close="installModal">Got it</button>
       </div>
     </div>
   </div>

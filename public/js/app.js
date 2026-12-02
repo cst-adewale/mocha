@@ -552,13 +552,8 @@
       }
       e.target.value = '';
     };
-    $('menuInstall').onclick = async () => {
-      if (!deferredInstallPrompt) return;
-      deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice;
-      deferredInstallPrompt = null;
-      $('menuInstall').hidden = true;
-    };
+    $('menuInstall').onclick = triggerInstall;
+    $('btnInstallTop').onclick = triggerInstall;
 
     document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => { $(b.dataset.close).hidden = true; }; });
     document.querySelectorAll('.modal-backdrop').forEach((bd) => {
@@ -599,14 +594,56 @@
     });
   }
 
+  async function triggerInstall() {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      if (outcome === 'accepted') {
+        $('btnInstallTop').hidden = true;
+        $('menuInstall').hidden = true;
+        toast('Mocha installed!');
+      }
+      return;
+    }
+
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    $('installStepsBody').innerHTML = isIOS
+      ? `<p style="margin:0">Install <strong>Mocha</strong> to your Home Screen for the full-screen app experience:</p>
+         <ol>
+           <li>Tap the <strong>Share</strong> icon (square with upward arrow) at the bottom of Safari.</li>
+           <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+           <li>Tap <strong>Add</strong> in the top-right corner.</li>
+         </ol>`
+      : `<p style="margin:0">Install <strong>Mocha</strong> as an app on this device:</p>
+         <ol>
+           <li>Open your browser’s menu (<strong>⋮</strong>) or look for the <strong>Install</strong> icon in the address bar.</li>
+           <li>Choose <strong>Install Mocha</strong> or <strong>Add to Home Screen</strong>.</li>
+         </ol>`;
+    $('installModal').hidden = false;
+  }
+
   function registerPWA() {
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    if (isStandalone) {
+      $('btnInstallTop').hidden = true;
+      $('menuInstall').hidden = true;
+    }
+
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredInstallPrompt = e;
+      $('btnInstallTop').hidden = false;
       $('menuInstall').hidden = false;
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      $('btnInstallTop').hidden = true;
+      $('menuInstall').hidden = true;
+      toast('Mocha installed!');
     });
   }
 
