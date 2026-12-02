@@ -845,9 +845,21 @@ html, body {
 
 .field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: #545869; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.field input[type="text"], .field input[type="date"], .field select, .field textarea, .search-input, #textModalInput {
-  width: 100%; padding: 9px 11px; border-radius: 11px; border: 1.5px solid #e2e4ec;
+.field input[type="text"],
+.field input[type="email"],
+.field input[type="password"],
+.field input[type="date"],
+.field select,
+.field textarea,
+.search-input,
+#textModalInput {
+  width: 100%; padding: 10px 12px; border-radius: 12px; border: 1.5px solid #e2e4ec;
   background: #fafbfe; font: 500 14px/1.4 var(--font-ui); color: var(--ink-ui); outline: none;
+  transition: border-color 0.16s, background 0.16s;
+}
+.field input:focus, .field select:focus, .field textarea:focus, .search-input:focus, #textModalInput:focus {
+  border-color: #5b6399;
+  background: #ffffff;
 }
 .color-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip-color { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: #f4f5fa; font-size: 12px; cursor: pointer; }
@@ -900,6 +912,7 @@ html, body {
 }
 .auth-overlay[hidden] { display: none; }
 .auth-card {
+  position: relative;
   width: min(390px, 100%);
   background: rgba(255, 255, 255, 0.97);
   color: var(--ink-ui);
@@ -909,6 +922,11 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
+}
+.auth-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
 }
 .auth-logo {
   width: 64px; height: 64px; border-radius: 16px;

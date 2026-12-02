@@ -450,9 +450,10 @@
     </div>
   </div>
 
-  <!-- Auth Gate Overlay (Sign In / Create Account before creating when Cloud DB is active) -->
+  <!-- Auth Gate Overlay (Sign In / Create Account) -->
   <div class="auth-overlay" id="authOverlay" hidden>
     <div class="auth-card">
+      <button type="button" class="pop-close auth-close" id="authCloseBtn" aria-label="Close">✕</button>
       <img src="./assets/icon.svg" alt="Mocha" class="auth-logo" />
       <h1 class="auth-title">Mocha</h1>
       <p class="auth-sub" id="authSubtitle">Sign in to open and create your journals</p>

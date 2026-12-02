@@ -92,9 +92,22 @@
     $('authOverlay').hidden = false;
   }
 
+  function requireSignedInForWrite() {
+    if (window.PaperAPI.requiresAuth()) {
+      showAuthGate('signup');
+      toast('Sign in or create an account first');
+      return false;
+    }
+    return true;
+  }
+
   function wireAuthUI() {
     $('tabLogin').onclick = () => showAuthGate('login');
     $('tabSignup').onclick = () => showAuthGate('signup');
+    $('authCloseBtn').onclick = () => { $('authOverlay').hidden = true; };
+    $('authOverlay').addEventListener('click', (e) => {
+      if (e.target === $('authOverlay')) $('authOverlay').hidden = true;
+    });
 
     $('authForm').onsubmit = async (e) => {
       e.preventDefault();
@@ -285,6 +298,7 @@
   }
 
   async function openPageInEditor(journal, pageIdx) {
+    if (!requireSignedInForWrite()) return;
     if (!journal) return;
     let pages = pagesCache.get(journal.id) || [];
     if (!pages.length) {
@@ -310,6 +324,7 @@
   }
 
   async function addNewPage() {
+    if (!requireSignedInForWrite()) return;
     const j = journals[bookView.getActiveJournalIndex()];
     if (!j) return;
     const pages = pagesCache.get(j.id) || [];
@@ -326,6 +341,7 @@
   }
 
   async function addNewJournal() {
+    if (!requireSignedInForWrite()) return;
     const themes = [
       ['#64B278', '#48995F', '#7E7C9E', '#444B6E'],
       ['#B5A37B', '#F5B82E', '#817E9C', '#444B6E'],
@@ -613,6 +629,10 @@
     });
 
     window.addEventListener('keydown', (e) => {
+      if (!$('authOverlay').hidden) {
+        if (e.key === 'Escape') $('authOverlay').hidden = true;
+        return;
+      }
       if (!$('editorOverlay').hidden || document.querySelector('.modal-backdrop:not([hidden])')) return;
       if (e.key === 'ArrowRight') bookView.step(1);
       else if (e.key === 'ArrowLeft') bookView.step(-1);

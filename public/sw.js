@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mocha-pwa-v7';
+const CACHE_NAME = 'mocha-pwa-v9';
 const SHELL = [
   './',
   './index.html',

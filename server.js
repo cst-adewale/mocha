@@ -3,6 +3,7 @@
  */
 import http from 'node:http';
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +27,26 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT || 3000);
 
+// Auto-load local .env / .dev.vars when running `npm start` locally (Render env vars always win)
+for (const fname of ['.env', '.dev.vars']) {
+  const fpath = path.join(__dirname, fname);
+  if (fsSync.existsSync(fpath)) {
+    for (const line of fsSync.readFileSync(fpath, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (m && !process.env[m[1]]) {
+        process.env[m[1]] = m[2].trim().replace(/^["']|["']$/g, '');
+      }
+    }
+  }
+}
+
+const cleanEnv = (v) => (v ? String(v).trim().replace(/^["']|["']$/g, '') : '');
+const DATABASE_URL = cleanEnv(process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL);
+const R2_ACCOUNT_ID = cleanEnv(process.env.R2_ACCOUNT_ID);
+const R2_ACCESS_KEY_ID = cleanEnv(process.env.R2_ACCESS_KEY_ID);
+const R2_SECRET_ACCESS_KEY = cleanEnv(process.env.R2_SECRET_ACCESS_KEY);
+const R2_BUCKET = cleanEnv(process.env.R2_BUCKET_NAME) || 'mocha';
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -40,25 +61,20 @@ const MIME = {
   '.ico': 'image/x-icon'
 };
 
-const hasR2 = Boolean(
-  process.env.R2_ACCOUNT_ID &&
-  process.env.R2_ACCESS_KEY_ID &&
-  process.env.R2_SECRET_ACCESS_KEY
-);
-const R2_BUCKET = process.env.R2_BUCKET_NAME || 'mocha';
+const hasR2 = Boolean(R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY);
 const r2 = hasR2
   ? new S3Client({
       region: 'auto',
-      endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
       credentials: {
-        accessKeyId: process.env.R2_ACCESS_KEY_ID,
-        secretAccessKey: process.env.R2_SECRET_ACCESS_KEY
+        accessKeyId: R2_ACCESS_KEY_ID,
+        secretAccessKey: R2_SECRET_ACCESS_KEY
       }
     })
   : null;
 
-const hasDB = Boolean(process.env.DATABASE_URL);
-const sql = hasDB ? neon(process.env.DATABASE_URL) : null;
+const hasDB = Boolean(DATABASE_URL);
+const sql = hasDB ? neon(DATABASE_URL) : null;
 let schemaChecked = false;
 
 async function ensureSchema() {
