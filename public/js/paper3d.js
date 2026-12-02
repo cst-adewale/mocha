@@ -238,8 +238,9 @@ window.Paper3D = (() => {
       this.camera.aspect = w / h;
       const tanH = Math.tan(this.camera.fov * Math.PI / 360) * 2;
       const isMobilePortrait = w < 640 && h > w;
-      this.dCarousel = Math.max((isMobilePortrait ? 3.5 : 3.35) / tanH, (isMobilePortrait ? 1.78 : 2.05) / (tanH * this.camera.aspect));
-      this.dOpen = Math.max(3.0 / tanH, (isMobilePortrait ? 3.25 : 3.75) / (tanH * this.camera.aspect));
+      this.dCarousel = Math.max((isMobilePortrait ? 3.5 : 3.35) / tanH, (isMobilePortrait ? 1.85 : 2.05) / (tanH * this.camera.aspect));
+      // Keep open spread as large & edge-to-edge as possible on mobile portrait (no tiny zoom-out!)
+      this.dOpen = Math.max(2.9 / tanH, (isMobilePortrait ? 2.52 : 3.45) / (tanH * this.camera.aspect));
       this.camera.updateProjectionMatrix();
     }
 
@@ -466,9 +467,9 @@ window.Paper3D = (() => {
       if (!this.frontCoverLeaf || n === 0) return;
 
       const isMobile = window.innerWidth < 640;
-      const maxFan = isMobile ? 4 : 6;
-      const fanStepX = isMobile ? 0.085 : 0.132;
-      const stackStepZ = 0.072;
+      const maxFan = isMobile ? 3 : 6;
+      const fanStepX = isMobile ? 0.042 : 0.132;
+      const stackStepZ = isMobile ? 0.045 : 0.072;
 
       const rightRest = -V_ANGLE * openE;
       const leftRest = -Math.PI + V_ANGLE;

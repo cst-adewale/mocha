@@ -886,6 +886,8 @@ html, body {
   .journal-header { top: calc(var(--safe-t) + 60px); }
   .bottom-bar { bottom: calc(var(--safe-b) + 20px); gap: 12px; }
   .pill-btn { width: 46px; height: 46px; }
+  .editor-stage { padding: 4px 4px 8px; }
+  .spread-sheet { width: min(98vw, calc((100dvh - 168px) * 1.4545)); border-radius: 10px; }
   .fan-book { --sw: min(88vw, calc((100dvh - 230px) * 1.4545)); }
   .spread-half.left { border-radius: 10px 0 0 10px; }
   .spread-half.right { border-radius: 0 10px 10px 0; }
