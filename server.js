@@ -41,18 +41,34 @@ for (const fname of ['.env', '.dev.vars']) {
 }
 
 const cleanEnv = (v) => (v ? String(v).trim().replace(/^psql\s+/i, '').replace(/^["']|["']$/g, '').trim() : '');
-const DATABASE_URL = cleanEnv(
-  process.env.DATABASE_URL ||
-  process.env.POSTGRES_URL ||
-  process.env.POSTGRESQL_URL ||
-  process.env.NEON_DATABASE_URL ||
-  process.env.NEON_URL ||
-  process.env.DB_URL
-);
-const R2_ACCOUNT_ID = cleanEnv(process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID);
-const R2_ACCESS_KEY_ID = cleanEnv(process.env.R2_ACCESS_KEY_ID);
-const R2_SECRET_ACCESS_KEY = cleanEnv(process.env.R2_SECRET_ACCESS_KEY);
-const R2_BUCKET = cleanEnv(process.env.R2_BUCKET_NAME) || 'mocha';
+function getEnv(...names) {
+  const wanted = new Set(names.map((n) => n.toUpperCase()));
+  for (const [k, v] of Object.entries(process.env)) {
+    if (wanted.has(k.trim().toUpperCase()) && cleanEnv(v)) return cleanEnv(v);
+  }
+  return '';
+}
+function findPostgresUrl() {
+  const direct = getEnv(
+    'DATABASE_URL', 'POSTGRES_URL', 'POSTGRESQL_URL', 'POSTGRES_PRISMA_URL',
+    'NEON_DATABASE_URL', 'NEON_URL', 'NEON_DB_URL', 'NEON_CONNECTION_STRING', 'DB_URL'
+  );
+  if (direct) return direct;
+  // Fallback: detect any env var containing a postgres:// or postgresql:// URI
+  for (const [, v] of Object.entries(process.env)) {
+    const cleaned = cleanEnv(v);
+    if (/^postgres(ql)?:\/\//i.test(cleaned)) return cleaned;
+  }
+  return '';
+}
+
+const DATABASE_URL = findPostgresUrl();
+const R2_ENDPOINT_RAW = getEnv('R2_ENDPOINT', 'CLOUDFLARE_R2_ENDPOINT', 'S3_ENDPOINT');
+const R2_ACCOUNT_ID = getEnv('R2_ACCOUNT_ID', 'CLOUDFLARE_ACCOUNT_ID', 'CF_ACCOUNT_ID');
+const R2_ACCESS_KEY_ID = getEnv('R2_ACCESS_KEY_ID', 'CLOUDFLARE_R2_ACCESS_KEY_ID', 'R2_ACCESS_KEY', 'AWS_ACCESS_KEY_ID');
+const R2_SECRET_ACCESS_KEY = getEnv('R2_SECRET_ACCESS_KEY', 'CLOUDFLARE_R2_SECRET_ACCESS_KEY', 'R2_SECRET_KEY', 'AWS_SECRET_ACCESS_KEY');
+const R2_BUCKET = getEnv('R2_BUCKET_NAME', 'R2_BUCKET', 'CLOUDFLARE_R2_BUCKET') || 'mocha';
+const R2_ENDPOINT = R2_ENDPOINT_RAW || (R2_ACCOUNT_ID ? `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com` : '');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -68,11 +84,11 @@ const MIME = {
   '.ico': 'image/x-icon'
 };
 
-const hasR2 = Boolean(R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY);
+const hasR2 = Boolean(R2_ENDPOINT && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY);
 const r2 = hasR2
   ? new S3Client({
       region: 'auto',
-      endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      endpoint: R2_ENDPOINT,
       credentials: {
         accessKeyId: R2_ACCESS_KEY_ID,
         secretAccessKey: R2_SECRET_ACCESS_KEY
@@ -252,18 +268,34 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/health' && req.method === 'GET') {
+      let dbConnected = false;
+      let dbError = null;
+      if (sql) {
+        try {
+          await sql`SELECT 1`;
+          dbConnected = true;
+        } catch (err) {
+          dbError = err.message || 'Database connection failed';
+        }
+      }
+      const detectedEnvKeys = Object.keys(process.env).filter((k) =>
+        /(DB|DATA|PG|POST|NEON|R2|CF|CLOUD|BUCKET|S3)/i.test(k)
+      );
       return sendJson(res, {
         ok: true,
         host: 'render',
         cloud: hasDB && hasR2,
         db: hasDB,
+        dbConnected,
+        dbError,
         storage: hasR2,
         envCheck: {
           dbVar: Boolean(DATABASE_URL),
-          r2Account: Boolean(R2_ACCOUNT_ID),
+          r2Endpoint: Boolean(R2_ENDPOINT),
           r2Key: Boolean(R2_ACCESS_KEY_ID),
           r2Secret: Boolean(R2_SECRET_ACCESS_KEY),
-          bucket: R2_BUCKET
+          bucket: R2_BUCKET,
+          detectedEnvKeys
         }
       });
     }

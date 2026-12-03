@@ -150,13 +150,32 @@ export default {
     }
 
     const cleanDb = (v) => (v ? String(v).trim().replace(/^psql\s+/i, '').replace(/^["']|["']$/g, '').trim() : '');
-    const dbUrl = cleanDb(env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRESQL_URL || env.NEON_DATABASE_URL || env.NEON_URL);
+    let dbUrl = '';
+    const dbNames = new Set(['DATABASE_URL', 'POSTGRES_URL', 'POSTGRESQL_URL', 'NEON_DATABASE_URL', 'NEON_URL', 'NEON_DB_URL', 'DB_URL']);
+    for (const [k, v] of Object.entries(env || {})) {
+      if (typeof v !== 'string') continue;
+      if (dbNames.has(k.trim().toUpperCase()) && cleanDb(v)) { dbUrl = cleanDb(v); break; }
+    }
+    if (!dbUrl) {
+      for (const [, v] of Object.entries(env || {})) {
+        if (typeof v === 'string' && /^postgres(ql)?:\/\//i.test(cleanDb(v))) { dbUrl = cleanDb(v); break; }
+      }
+    }
     const hasDB = Boolean(dbUrl);
     const hasR2 = Boolean(env.MEDIA_BUCKET);
     const sql = hasDB ? neon(dbUrl) : null;
 
     if (pathname === '/api/health' && request.method === 'GET') {
-      return json({ ok: true, host: 'cloudflare', cloud: hasDB && hasR2, db: hasDB, storage: hasR2 });
+      let dbConnected = false;
+      let dbError = null;
+      if (sql) {
+        try { await sql`SELECT 1`; dbConnected = true; }
+        catch (err) { dbError = err.message || 'Database connection failed'; }
+      }
+      const detectedEnvKeys = Object.keys(env || {}).filter((k) =>
+        /(DB|DATA|PG|POST|NEON|R2|MEDIA|BUCKET)/i.test(k)
+      );
+      return json({ ok: true, host: 'cloudflare', cloud: hasDB && hasR2, db: hasDB, dbConnected, dbError, storage: hasR2, detectedEnvKeys });
     }
 
     try {
