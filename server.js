@@ -267,6 +267,14 @@ const server = http.createServer(async (req, res) => {
       return await serveStatic(req, res, pathname);
     }
 
+    if (pathname === '/api/ping' && (req.method === 'GET' || req.method === 'HEAD')) {
+      if (req.method === 'HEAD') {
+        res.writeHead(200, { 'cache-control': 'no-store' });
+        return res.end();
+      }
+      return sendJson(res, { ok: true, ts: Date.now() });
+    }
+
     if (pathname === '/api/health' && req.method === 'GET') {
       let dbConnected = false;
       let dbError = null;
@@ -533,6 +541,35 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+const KEEPALIVE_URL = getEnv('KEEPALIVE_URL', 'RENDER_EXTERNAL_URL', 'PUBLIC_URL').replace(/\/+$/, '');
+const KEEPALIVE_INTERVAL_MS = 10 * 60 * 1000;
+
+function startKeepAlivePinger() {
+  if (!KEEPALIVE_URL) return;
+  const ping = async () => {
+    const nonce = crypto.randomBytes(6).toString('hex');
+    const target = `${KEEPALIVE_URL}/api/ping?t=${Date.now()}&r=${nonce}`;
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 10_000);
+    try {
+      const r = await fetch(target, {
+        method: 'GET',
+        headers: { 'user-agent': 'mocha-keepalive/1.0', 'cache-control': 'no-cache' },
+        signal: ac.signal
+      });
+      console.log(JSON.stringify({ message: 'keepalive ping', status: r.status, nonce }));
+    } catch (err) {
+      console.warn(JSON.stringify({ message: 'keepalive ping failed', error: err?.message || String(err) }));
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const interval = setInterval(ping, KEEPALIVE_INTERVAL_MS);
+  if (typeof interval.unref === 'function') interval.unref();
+  console.log(JSON.stringify({ message: 'keepalive enabled', intervalMin: 10, target: `${KEEPALIVE_URL}/api/ping` }));
+}
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(JSON.stringify({ message: 'mocha listening', port: PORT, db: hasDB, r2: hasR2 }));
+  startKeepAlivePinger();
 });

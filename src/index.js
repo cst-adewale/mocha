@@ -165,6 +165,10 @@ export default {
     const hasR2 = Boolean(env.MEDIA_BUCKET);
     const sql = hasDB ? neon(dbUrl) : null;
 
+    if (pathname === '/api/ping' && (request.method === 'GET' || request.method === 'HEAD')) {
+      return json({ ok: true, ts: Date.now() });
+    }
+
     if (pathname === '/api/health' && request.method === 'GET') {
       let dbConnected = false;
       let dbError = null;
