@@ -243,6 +243,49 @@ body {
   stroke-linejoin: round;
 }
 
+.cover-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cover-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid #cfd3e2;
+  background: #fafbfe;
+  color: var(--ink-ui);
+  font: 600 13px/1 var(--font-ui);
+  cursor: pointer;
+  transition: border-color 0.16s, background 0.16s;
+}
+
+.cover-upload-btn:hover {
+  border-color: #5b6399;
+  background: #f2f4fb;
+}
+
+.cover-upload-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.cover-remove-btn {
+  height: 38px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
 .cover-preview-row {
   display: flex;
   align-items: center;
