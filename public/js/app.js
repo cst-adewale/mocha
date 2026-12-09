@@ -722,47 +722,65 @@
     });
   }
 
+  const isIOSSafari = () => {
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    return isIOS && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua);
+  };
+
   async function triggerInstall() {
-    $('menuModal').hidden = true;
     const promptEvt = deferredInstallPrompt || window.__mochaInstallPrompt;
     if (promptEvt) {
+      $('menuModal').hidden = true;
       deferredInstallPrompt = null;
       window.__mochaInstallPrompt = null;
-      promptEvt.prompt();
-      const { outcome } = await promptEvt.userChoice;
-      if (outcome === 'accepted') {
+      try {
+        await promptEvt.prompt();
+        const { outcome } = await promptEvt.userChoice;
         $('menuInstall').hidden = true;
-        toast('Mocha installed!');
+        if (outcome === 'accepted') toast('Mocha installed!');
+      } catch {
+        $('menuInstall').hidden = true;
       }
       return;
     }
 
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    $('installStepsBody').innerHTML = isIOS
-      ? `<p style="margin:0">Install <strong>Mocha</strong> to your Home Screen for the full-screen app experience:</p>
+    // Only iOS Safari lacks native beforeinstallprompt and requires Share -> Add to Home Screen
+    if (isIOSSafari()) {
+      $('menuModal').hidden = true;
+      $('installStepsBody').innerHTML =
+        `<p style="margin:0">Install <strong>Mocha</strong> to your Home Screen:</p>
          <ol>
-           <li>Tap the <strong>Share</strong> icon (square with upward arrow) at the bottom of Safari.</li>
+           <li>Tap the <strong>Share</strong> icon at the bottom of Safari.</li>
            <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
            <li>Tap <strong>Add</strong> in the top-right corner.</li>
-         </ol>`
-      : `<p style="margin:0">Install <strong>Mocha</strong> as an app on this device:</p>
-         <ol>
-           <li>Open your browser’s menu (<strong>⋮</strong>) or look for the <strong>Install</strong> icon in the address bar.</li>
-           <li>Choose <strong>Install Mocha</strong> or <strong>Add to Home Screen</strong>.</li>
          </ol>`;
-    $('installModal').hidden = false;
+      $('installModal').hidden = false;
+      return;
+    }
+
+    toast('Install prompt is not ready yet — refresh once if Mocha is not already installed.');
   }
 
   function registerPWA() {
-    if (window.__mochaInstallPrompt) {
-      deferredInstallPrompt = window.__mochaInstallPrompt;
-      $('menuInstall').hidden = false;
-    }
-
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-    if (isStandalone) {
-      $('menuInstall').hidden = true;
-    }
+    const syncInstallBtn = () => {
+      if (isStandalone) {
+        $('menuInstall').hidden = true;
+        return;
+      }
+      if (window.__mochaInstallPrompt) {
+        deferredInstallPrompt = window.__mochaInstallPrompt;
+        $('menuInstall').hidden = false;
+      } else if (isIOSSafari()) {
+        $('menuInstall').hidden = false;
+      } else {
+        $('menuInstall').hidden = true;
+      }
+    };
+
+    syncInstallBtn();
+    window.addEventListener('mocha:install-ready', syncInstallBtn);
 
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
