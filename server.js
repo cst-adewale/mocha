@@ -333,7 +333,7 @@ const server = http.createServer(async (req, res) => {
 
       return sendJson(
         res,
-        { user: { id, name, email } },
+        { user: { id, name, email }, db: hasDB, storage: hasR2, cloud: hasDB && hasR2 },
         201,
         { 'set-cookie': makeSessionCookie(token, https) }
       );
@@ -354,7 +354,7 @@ const server = http.createServer(async (req, res) => {
       const token = await createSessionForUser(user.id);
       return sendJson(
         res,
-        { user: { id: user.id, name: user.name, email: user.email } },
+        { user: { id: user.id, name: user.name, email: user.email }, db: hasDB, storage: hasR2, cloud: hasDB && hasR2 },
         200,
         { 'set-cookie': makeSessionCookie(token, https) }
       );

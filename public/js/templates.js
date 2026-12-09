@@ -106,6 +106,12 @@ window.PaperTemplates = (() => {
     return p;
   }
 
+  function primeImg(url, dataUrl) {
+    if (!url || !dataUrl) return;
+    const p = loadImg(dataUrl);
+    imgCache.set(url, p);
+  }
+
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     if (r <= 0) { ctx.rect(x, y, w, h); return; }
@@ -448,5 +454,5 @@ window.PaperTemplates = (() => {
     return c;
   }
 
-  return { SPREAD_W, SPREAD_H, TEMPLATES, drawTemplate, renderCoverCanvas, renderSpreadCanvas, drawItem, loadImg, createStarterData };
+  return { SPREAD_W, SPREAD_H, TEMPLATES, drawTemplate, renderCoverCanvas, renderSpreadCanvas, drawItem, loadImg, primeImg, createStarterData };
 })();

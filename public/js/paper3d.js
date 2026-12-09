@@ -209,8 +209,8 @@ window.Paper3D = (() => {
       this.bookEntries = [];
       this.journals = journals;
 
-      for (let i = 0; i < journals.length; i++) {
-        const entry = await this._createBookEntry(journals[i]);
+      const entries = await Promise.all(journals.map((j) => this._createBookEntry(j)));
+      for (const entry of entries) {
         this.bookEntries.push(entry);
         this.carouselGroup.add(entry.group);
       }
@@ -225,6 +225,16 @@ window.Paper3D = (() => {
         this.carouselPos = this.carouselTarget = clamp(this.carouselTarget, 0, Math.max(0, journals.length - 1));
       }
       this.lastReportedKey = '';
+      if (this.bookEntries.length && this.mode === 'carousel') {
+        const active = this.bookEntries[Math.round(this.carouselPos)] || this.bookEntries[0];
+        this.scene.background.copy(active.cShelf);
+        this.cb.onStateChange?.({
+          mode: this.mode,
+          journalIndex: Math.round(this.carouselPos),
+          pageIndex: Math.round(this.pagePos),
+          pageCount: this.pageCount
+        });
+      }
     }
 
     async updateJournalCover(journalId, journal) {

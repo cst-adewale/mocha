@@ -367,9 +367,16 @@
             <label class="chip-color"><input type="color" id="jmBgOpen" value="#444B6E" /> Open BG</label>
           </div>
         </div>
-        <div class="field" id="jmCustomPhotoRow" hidden>
+        <div class="field" id="jmCustomPhotoRow">
           <span>Cover Image</span>
-          <input type="file" id="jmCoverFile" accept="image/*,.heic,.heif,.tif,.tiff" />
+          <div class="cover-upload-row">
+            <label class="cover-upload-btn">
+              <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.2"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5 15.5 11 7 19"/></svg>
+              <span>Upload Photo</span>
+              <input type="file" id="jmCoverFile" accept="image/*,.heic,.heif,.tif,.tiff" hidden />
+            </label>
+            <button type="button" class="sheet-btn ghost cover-remove-btn" id="jmRemoveCover" hidden>Remove</button>
+          </div>
           <div class="cover-preview-row" id="jmCoverPreviewRow" hidden>
             <img id="jmCoverPreviewImg" alt="Cover preview" />
             <div class="mini-stat" id="jmCoverStat"></div>

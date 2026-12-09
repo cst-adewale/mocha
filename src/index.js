@@ -206,7 +206,11 @@ export default {
         await sql`INSERT INTO users (id, name, email, password_hash) VALUES (${id}, ${name}, ${email}, ${passwordHash})`;
         const token = await createSessionForUser(sql, id);
 
-        return json({ user: { id, name, email } }, 201, { 'set-cookie': makeSessionCookie(token, isHttps) });
+        return json(
+          { user: { id, name, email }, db: hasDB, storage: hasR2, cloud: hasDB && hasR2 },
+          201,
+          { 'set-cookie': makeSessionCookie(token, isHttps) }
+        );
       }
 
       if (pathname === '/api/auth/login' && request.method === 'POST') {
@@ -222,7 +226,7 @@ export default {
         }
         const token = await createSessionForUser(sql, user.id);
         return json(
-          { user: { id: user.id, name: user.name, email: user.email } },
+          { user: { id: user.id, name: user.name, email: user.email }, db: hasDB, storage: hasR2, cloud: hasDB && hasR2 },
           200,
           { 'set-cookie': makeSessionCookie(token, isHttps) }
         );

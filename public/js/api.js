@@ -101,25 +101,29 @@ window.PaperAPI = (() => {
     },
 
     async signup({ name, email, password }) {
-      const { user } = await apiFetch('/api/auth/signup', {
+      const data = await apiFetch('/api/auth/signup', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name, email, password })
       });
-      currentUser = user;
+      currentUser = data.user;
+      dbConfigured = data.db !== undefined ? Boolean(data.db) : true;
+      if (data.storage !== undefined) storageReady = Boolean(data.storage);
       dbPromise = null;
-      return user;
+      return data.user;
     },
 
     async login({ email, password }) {
-      const { user } = await apiFetch('/api/auth/login', {
+      const data = await apiFetch('/api/auth/login', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email, password })
       });
-      currentUser = user;
+      currentUser = data.user;
+      dbConfigured = data.db !== undefined ? Boolean(data.db) : true;
+      if (data.storage !== undefined) storageReady = Boolean(data.storage);
       dbPromise = null;
-      return user;
+      return data.user;
     },
 
     async logout() {
@@ -130,11 +134,19 @@ window.PaperAPI = (() => {
       dbPromise = null;
     },
 
+    async getCachedJournals() {
+      try {
+        return (await Local.getAllJournals()) || [];
+      } catch {
+        return [];
+      }
+    },
+
     async getAllJournals() {
       if (dbConfigured) {
         if (!currentUser) return [];
         const { journals } = await apiFetch('/api/journals');
-        for (const j of journals) await Local.putJournal(j);
+        Promise.all(journals.map((j) => Local.putJournal(j))).catch(() => {});
         return journals;
       }
       return Local.getAllJournals();

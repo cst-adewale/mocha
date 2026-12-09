@@ -57,23 +57,62 @@
     await loadUserWorkspace();
   }
 
+  const pagesPending = new Map();
+
+  async function ensurePagesLoaded(journalId) {
+    if (pagesCache.has(journalId)) return pagesCache.get(journalId);
+    if (pagesPending.has(journalId)) return pagesPending.get(journalId);
+    const req = window.PaperAPI.getPages(journalId)
+      .then((ps) => {
+        pagesCache.set(journalId, ps);
+        const j = journals.find((item) => item.id === journalId);
+        if (j) j.pageCount = ps.length;
+        return ps;
+      })
+      .finally(() => pagesPending.delete(journalId));
+    pagesPending.set(journalId, req);
+    return req;
+  }
+
   async function loadUserWorkspace() {
-    $('authOverlay').hidden = true;
-    let stored = await window.PaperAPI.getAllJournals();
-    if (!stored.length) {
-      await seedDemoData();
-      stored = await window.PaperAPI.getAllJournals();
+    pagesCache.clear();
+    pagesPending.clear();
+
+    // 1. Paint cached journals for this account immediately (zero blank screen on repeat sign-in)
+    const cached = await window.PaperAPI.getCachedJournals();
+    if (cached.length) {
+      journals = cached;
+      applySort();
+      await bookView.setJournals(journals, journals[0]?.id);
+      $('authOverlay').hidden = true;
     }
 
-    journals = stored;
-    pagesCache.clear();
-    for (const j of journals) {
-      const ps = await window.PaperAPI.getPages(j.id);
-      pagesCache.set(j.id, ps);
-      j.pageCount = ps.length;
+    // 2. Fetch authoritative journals from Neon (or seed starter journals in parallel for new accounts)
+    let stored = await window.PaperAPI.getAllJournals();
+    if (!stored.length) {
+      const seeded = await seedDemoData();
+      journals = seeded.journals;
+      for (const j of journals) {
+        const ps = seeded.pages.filter((p) => p.journalId === j.id).sort((a, b) => a.order - b.order);
+        pagesCache.set(j.id, ps);
+        j.pageCount = ps.length;
+      }
+    } else {
+      journals = stored;
     }
+
     applySort();
     await bookView.setJournals(journals, journals[0]?.id);
+    $('authOverlay').hidden = true;
+
+    // 3. Prefetch pages in the background without blocking book rendering
+    Promise.all(journals.map((j) => ensurePagesLoaded(j.id).catch(() => []))).then(() => {
+      const cur = journals[bookView.getActiveJournalIndex()];
+      if (cur && bookView.mode === 'carousel') {
+        const count = cur.pageCount || 0;
+        $('headerCount').textContent = `${count} ${count === 1 ? 'Page' : 'Pages'}`;
+      }
+    });
   }
 
   function showAuthGate(mode = 'login') {
@@ -133,6 +172,7 @@
           storage: window.PaperAPI.hasR2Storage(),
           user
         });
+        btn.textContent = 'Loading journals…';
         await loadUserWorkspace();
         toast(`Welcome, ${user.name}!`);
       } catch (err) {
@@ -203,8 +243,9 @@
 
   async function seedDemoData() {
     const starter = window.PaperTemplates.createStarterData();
-    for (const j of starter.journals) await window.PaperAPI.saveJournal(j);
-    for (const p of starter.pages) await window.PaperAPI.savePage(p);
+    const savedJournals = await Promise.all(starter.journals.map((j) => window.PaperAPI.saveJournal(j)));
+    const savedPages = await Promise.all(starter.pages.map((p) => window.PaperAPI.savePage(p)));
+    return { journals: savedJournals, pages: savedPages };
   }
 
   function applySort() {
@@ -235,7 +276,7 @@
   async function openJournalByIndex(idx) {
     const j = journals[idx];
     if (!j) return;
-    const pages = pagesCache.get(j.id) || [];
+    const pages = await ensurePagesLoaded(j.id);
     gridOpen = false;
     $('gridOverlay').hidden = true;
     await bookView.openJournal(idx, pages);
@@ -384,15 +425,19 @@
     $('jmSave').textContent = 'Save Changes';
 
     const sel = $('jmPresetCover');
-    if (!journal.coverImage) sel.value = 'solid';
-    else if ([...sel.options].some((o) => o.value === journal.coverImage)) sel.value = journal.coverImage;
-    else {
+    if (!journal.coverImage) {
+      sel.value = 'solid';
+      $('jmRemoveCover').hidden = true;
+    } else if ([...sel.options].some((o) => o.value === journal.coverImage)) {
+      sel.value = journal.coverImage;
+      $('jmRemoveCover').hidden = true;
+    } else {
       sel.value = 'custom';
       $('jmCoverPreviewImg').src = journal.coverImage;
-      $('jmCoverStat').textContent = 'Current custom cover';
+      $('jmCoverStat').textContent = 'Current cover photo';
       $('jmCoverPreviewRow').hidden = false;
+      $('jmRemoveCover').hidden = false;
     }
-    $('jmCustomPhotoRow').hidden = sel.value !== 'custom';
     $('journalModal').hidden = false;
   }
 
@@ -476,7 +521,7 @@
   async function handleShare() {
     const j = journals[bookView.getActiveJournalIndex()];
     if (!j) return;
-    const pages = pagesCache.get(j.id) || [];
+    const pages = await ensurePagesLoaded(j.id);
     if (!pages.length) return;
 
     if (bookView.mode === 'open') {
@@ -559,12 +604,26 @@
     $('btnDelete').onclick = handleDelete;
     $('btnAdd').onclick = () => (bookView.mode === 'open' ? addNewPage() : addNewJournal());
 
-    $('jmPresetCover').onchange = (e) => { $('jmCustomPhotoRow').hidden = e.target.value !== 'custom'; };
+    $('jmPresetCover').onchange = (e) => {
+      if (e.target.value !== 'custom') {
+        pendingCustomCoverUrl = null;
+        $('jmCoverPreviewRow').hidden = true;
+        $('jmRemoveCover').hidden = true;
+      }
+    };
+    $('jmRemoveCover').onclick = () => {
+      pendingCustomCoverUrl = null;
+      $('jmPresetCover').value = 'solid';
+      $('jmCoverPreviewRow').hidden = true;
+      $('jmRemoveCover').hidden = true;
+      $('jmCoverStat').textContent = '';
+    };
     $('jmCoverFile').onchange = (e) => {
       const f = e.target.files[0];
       if (!f) return;
       $('jmPresetCover').value = 'custom';
       $('jmCoverPreviewRow').hidden = false;
+      $('jmRemoveCover').hidden = false;
       $('jmCoverStat').textContent = 'Uploading cover…';
       $('jmSave').disabled = true;
       $('jmSave').textContent = 'Uploading cover…';
@@ -575,6 +634,7 @@
           $('jmCoverPreviewImg').src = res.dataUrl;
           const up = await window.PaperAPI.uploadMedia(res.blob, 'covers');
           pendingCustomCoverUrl = up.url;
+          window.PaperTemplates.primeImg(up.url, res.dataUrl);
           $('jmCoverStat').textContent = 'Cover ready';
         } catch (err) {
           $('jmCoverStat').textContent = 'Error: ' + err.message;
